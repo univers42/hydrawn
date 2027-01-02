@@ -44,6 +44,11 @@
   import Icon from "./Icon.svelte";
   import { rootOf } from "./shadowRoot.ts";
   import { giveKeysBack } from "./textEditor.ts";
+  import { tracksOf } from "../mix/lanes.ts";
+  import MixLanes from "../mix/MixLanes.svelte";
+  import MixTools from "../mix/MixTools.svelte";
+  import type { Studio } from "../mix/studio.svelte.ts";
+  import { MIX_WORDS } from "../mix/words.ts";
 
   /**
    * The timeline: a strip along the bottom of the board with the film in it, each scene as
@@ -57,7 +62,8 @@
     blocks,
     totalMs,
     selectedId,
-    at,
+    at: looked,
+    studio,
     tablet = false,
     onPick,
     onLook,
@@ -65,6 +71,7 @@
     onLength,
     onSeam,
     onNewVideo,
+    onPlay,
     onClose,
   }: {
     blocks: readonly BandBlock[];
@@ -74,6 +81,8 @@
     selectedId: string | null;
     /** The moment of the film the board shows; `null` while it is as it is drawn. */
     at: Moment | null;
+    /** The tracks under the scenes, and the film shown over the board (`mix/`). */
+    studio: Studio;
     tablet?: boolean;
     onPick: (frameId: string) => void;
     onLook: (moment: Moment) => void;
@@ -84,6 +93,8 @@
     /** Has the camera glide or cut after a scene; whether it was written. */
     onSeam: (frameId: string, glide: boolean) => boolean;
     onNewVideo: () => void;
+    /** Plays the film from `ms`, or stops it there. */
+    onPlay: (ms: number) => void;
     onClose: () => void;
   } = $props();
 
@@ -179,7 +190,26 @@
     }));
   });
 
+  // --- the tracks ---------------------------------------------------------------------
+
+  const tracked = $derived(studio.tracks && blocks.length > 0);
+  const tracks = $derived(tracked ? tracksOf(studio.laid, tablet) : []);
+  const lanesPx = $derived(tracks.reduce((sum, track) => sum + track.heightPx, 0));
+  const edges = $derived(blocks.flatMap(({ startMs, lengthMs }) => [startMs, startMs + lengthMs]));
+  const numberOf = (frameId: string): number =>
+    blocks.find((block) => block.frameId === frameId)?.number ?? 1;
+
+  // While it plays, the film goes along under its mark: a view at a time, as a page is turned.
+  $effect(() => {
+    if (!studio.playing || !scroller || gesture.kind !== "idle") return;
+    const x = xOf(markMs, view) + PAD - scroller.scrollLeft;
+    if (x > width - 24 || x < 0) scroller.scrollLeft += x - width * 0.12;
+  });
+
   // --- the mark -----------------------------------------------------------------------
+
+  /** What is on the screen: the film's own moment while it is shown, else the board's. */
+  const at = $derived(studio.on ? momentAt(blocks, studio.at.ms) : looked);
 
   /** Where it was left: in its scene, so it stays there when the scenes change places. */
   let rest = $state.raw<Moment | null>(null);
@@ -191,13 +221,14 @@
     if (is && blocks.some((block) => block.frameId === is.frameId)) return is;
     return blocks[0] ? { frameId: blocks[0].frameId, tMs: 0 } : null;
   });
-  const markMs = $derived(filmMs(blocks, moment));
+  const markMs = $derived(studio.on ? Math.min(studio.at.ms, endMs) : filmMs(blocks, moment));
   const marked = $derived(blocks.find((block) => block.frameId === moment?.frameId));
 
   function look(next: Moment | null | undefined): void {
     if (!next) return;
     rest = next;
-    onLook(next);
+    if (studio.on) studio.seek(filmMs(blocks, next));
+    else onLook(next);
   }
 
   // --- the pointer --------------------------------------------------------------------
@@ -238,6 +269,7 @@
   }
 
   function perform(act: BandAct, held: boolean): void {
+    if (act.act === "look" && studio.on) return studio.seek(act.ms);
     if (act.act === "look") {
       const next = momentAt(blocks, act.ms);
       // A drag up and down, or through a glide, is at the same moment: it is shown already,
@@ -449,6 +481,7 @@
   id="timeline"
   class="draw-panel band"
   class:tablet
+  class:over={studio.on}
   data-viewport-ui="bottom"
   data-own-keys
   aria-label={words.title}
@@ -458,10 +491,29 @@
     <h2>{words.title}</h2>
     <FilmChip compact />
     {#if blocks.length > 0}
+      <button
+        type="button"
+        class="tool play"
+        aria-label={studio.playing ? MIX_WORDS.pause : MIX_WORDS.play}
+        title={studio.playing ? MIX_WORDS.pause : MIX_WORDS.play}
+        onmousedown={holdFocus}
+        onclick={() => onPlay(markMs)}
+        ><Icon name={studio.playing ? "pause" : "play"} size={15} /></button
+      >
       <span class="time">{words.time(words.clock(markMs), words.clock(totalMs))}</span>
     {/if}
     <p class="said" role="status" title={said || undefined}>{said}</p>
     {#if blocks.length > 0}
+      <button
+        type="button"
+        class="tool"
+        class:lit={tracked}
+        aria-label={MIX_WORDS.tracks}
+        title={MIX_WORDS.tracks}
+        aria-pressed={tracked}
+        onmousedown={holdFocus}
+        onclick={() => studio.showTracks(!studio.tracks)}><Icon name="tracks" size={15} /></button
+      >
       <button
         type="button"
         class="tool"
@@ -497,6 +549,17 @@
     >
   </div>
 
+  {#if tracked}
+    <MixTools
+      {studio}
+      {markMs}
+      {numberOf}
+      {tablet}
+      onLook={(ms) => perform({ act: "look", ms }, false)}
+      onSaid={tell}
+    />
+  {/if}
+
   {#if blocks.length === 0}
     <div class="empty">
       <p>{words.empty}</p>
@@ -505,7 +568,13 @@
   {:else}
     <div class="scroll" bind:this={scroller} bind:clientWidth={width}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="film" style:width="{filmPx}px" style:--pad="{PAD}px" onmousedown={holdFocus}>
+      <div
+        class="film"
+        style:width="{filmPx}px"
+        style:--pad="{PAD}px"
+        style:--lanes="{lanesPx}px"
+        onmousedown={holdFocus}
+      >
         <div
           class="ruler"
           aria-hidden="true"
@@ -577,6 +646,9 @@
                     pressed = false;
                   }}
                 >
+                  {#each block.cuts as cut (cut)}
+                    <span class="cut" style:left="{xOf(cut, view)}px"></span>
+                  {/each}
                   {#if block.drawMs > 0}
                     <span class="drawn" style:width="{xOf(block.drawMs, view)}px"></span>
                   {/if}
@@ -649,6 +721,21 @@
             </div>
           {/if}
         </div>
+
+        {#if tracked}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="under-film" onpointerdown={() => (studio.picked = null)}>
+            <MixLanes
+              {studio}
+              {view}
+              pad={PAD}
+              {markMs}
+              marks={edges}
+              {tablet}
+              onLook={(ms) => perform({ act: "look", ms }, false)}
+            />
+          </div>
+        {/if}
       </div>
     </div>
   {/if}
@@ -677,6 +764,11 @@
     font-size: 11px;
   }
 
+  /* Over the film it is the timeline of (`mix/FilmMonitor.svelte`, 42). */
+  .band.over {
+    z-index: 43;
+  }
+
   .band.tablet {
     --head: 44px;
     --ruler: 32px;
@@ -703,6 +795,13 @@
     font-size: 12px;
     font-weight: 700;
     color: var(--fg-strong);
+  }
+
+  /* A narrow tablet's row has more to say than its name, which the region has anyway. */
+  @media (max-width: 760px) {
+    h2 {
+      display: none;
+    }
   }
 
   .time {
@@ -738,6 +837,14 @@
 
   .tool:hover {
     background: var(--bg-hover);
+  }
+
+  .play {
+    margin-left: 4px;
+  }
+
+  .tool.lit {
+    background: var(--accent-subtle);
   }
 
   .close {
@@ -781,11 +888,11 @@
   .scroll {
     flex: 1;
     min-height: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
+    /* Down too, where the screen is too low for all the tracks. */
+    overflow: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
-    touch-action: pan-x;
+    touch-action: pan-x pan-y;
   }
 
   .film {
@@ -793,7 +900,7 @@
     min-width: 100%;
     /* What is asked for past the film's end makes nothing to scroll to. */
     overflow-x: clip;
-    height: calc(var(--ruler) + var(--blocks) + var(--waves));
+    height: calc(var(--ruler) + var(--blocks) + var(--waves) + var(--lanes, 0px));
   }
 
   .ruler {
@@ -823,7 +930,7 @@
   .track {
     position: absolute;
     top: var(--ruler);
-    bottom: 0;
+    height: calc(var(--blocks) + var(--waves));
     left: var(--pad);
     right: var(--pad);
   }
@@ -886,6 +993,32 @@
     inset: 0 auto 0 0;
     background: var(--accent-subtle);
     border-bottom: 3px solid var(--accent);
+  }
+
+  /* Where it is cut: a gap in it, as between two things. */
+  .cut {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--surface);
+    border-inline: 1px solid var(--muted);
+  }
+
+  .under-film {
+    position: absolute;
+    top: calc(var(--ruler) + var(--blocks) + var(--waves));
+    bottom: 0;
+    left: 0;
+    right: 0;
+  }
+
+  /* Over the marks of the cuts, which may be anywhere under them. */
+  .number,
+  .name,
+  .length {
+    position: relative;
   }
 
   .number {

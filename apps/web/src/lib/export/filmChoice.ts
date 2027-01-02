@@ -67,6 +67,8 @@ export function keepPicks(
 export interface FilmBoard {
   /** How many scenes have a voice, its sound here or still on its way. */
   voices: number;
+  /** Whether sounds or music are laid over it too (`mix/`). */
+  mixed?: boolean;
   /** The scenes whose voice has not reached this device, by number, from 1. */
   onTheWay: readonly number[];
   /** Scenes of another shape than the picture of a file of this format. */

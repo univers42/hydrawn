@@ -54,7 +54,11 @@ export type BoardDoc = WithId<BoardFields>;
  * by `voiceKey`, each the key of the document in `pictures` that holds the bytes. See
  * `boards/pictures.ts`.
  */
-export type StoredElement = DrawElementDto & { picture?: string; voiceKey?: string };
+export type StoredElement = DrawElementDto & {
+  picture?: string;
+  voiceKey?: string;
+  trackKey?: string;
+};
 
 /**
  * One picture, out of its board's document: a board is one document, and MongoDB's

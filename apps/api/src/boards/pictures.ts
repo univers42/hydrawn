@@ -27,10 +27,11 @@ import type { PictureDoc, StoredElement } from "../mongo.ts";
  */
 
 /** The name each field's key is kept under on a stored element. */
-const KEY_OF = { dataUrl: "picture", sound: "voiceKey" } as const satisfies Record<
-  BlobField,
-  keyof StoredElement
->;
+const KEY_OF = {
+  dataUrl: "picture",
+  sound: "voiceKey",
+  track: "trackKey",
+} as const satisfies Record<BlobField, keyof StoredElement>;
 
 /** Whether `element` has `field`: the bytes themselves, or the key to them. */
 const has = (element: StoredElement, field: BlobField): boolean =>

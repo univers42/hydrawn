@@ -259,6 +259,37 @@ And a frame, as a scene, may carry `scene`:
   frame's `sound`: megabytes of base64 you have no use for. When you are handed a whole
   document and write it back, leave a frame's `sound` and its
   `scene.voice` exactly as they were, or its narration is lost.
+- `"mix"`: what the finished film has over this scene, as **one string of JSON** (so its
+  quotes are escaped in the document). A person lays the same things by hand on the
+  timeline's tracks. It is `{ "v": 1, "clips": [...], "cuts": [...], "captions": {...} }`,
+  each left out when there is nothing to say.
+  - A clip is `{ "i", "l", "k", "t", "d", "a", "in", "out" }`: a short name of its own on
+    the scene (`a` to `z` and digits), the track, the kind, when it begins in milliseconds
+    after the scene does, how long it lasts, how strong or how loud in percent (100 when
+    left out), and for a sound how long it takes to come in and to go. It may last past the
+    end of its scene, as music does over a whole film. Clips at the same time stack.
+  - Track `"fx"`: `"fadeIn"`, `"fadeOut"`, `"flash"`, `"zoomIn"`, `"zoomOut"`, `"punch"`,
+    `"shake"`, `"blur"`, `"vignette"`, `"grain"`, `"mono"`, `"warm"`, `"cold"`,
+    `"letterbox"`.
+  - Track `"sfx"`, once: `"pop"`, `"click"`, `"ding"`, `"success"`, `"wrong"`, `"whoosh"`,
+    `"swipe"`, `"puff"`, `"thud"`, `"stamp"`, `"boing"`, `"rise"`, `"sparkle"`, `"paper"`,
+    `"clap"`, `"shutter"`, `"cheer"`. For as long as `d` says: `"typing"`, `"steps"`,
+    `"machine"`, `"murmur"`, `"birds"`, `"rain"`, `"wind"`, `"tension"`.
+  - Track `"music"`: `"sunny"`, `"calm"`, `"drive"`. It makes room for the voices by
+    itself; an `a` of about 50.
+  - `"cuts"`: what of the scene is played, `[from, to]` or `[from, to, speed]` in
+    milliseconds of the scene as it is drawn, in order. What is left out is not shown. The
+    voice is never cut: cut the picture to the words.
+  - `"captions"`: `{ "look", "place", "size" }`, the same on **every** scene. Looks:
+    `"karaoke"`, `"pop"`, `"clean"`, `"typed"`. Places: `"bottom"`, `"middle"`, `"top"`.
+    Size: 75, 100 or 130. They are written
+    from each scene's `"note"`, in time with its voice. `"here"` beside it, on one scene,
+    is another place for that scene alone, or `"none"`.
+
+  For example `"mix": "{\"v\":1,\"clips\":[{\"i\":\"a\",\"l\":\"fx\",\"k\":\"fadeIn\",\"t\":0,\"d\":600},{\"i\":\"b\",\"l\":\"sfx\",\"k\":\"whoosh\",\"t\":900,\"d\":520}]}"`.
+
+- `"track"`: the name of a sound file a person brought in. Like a voice, not yours to
+  write, and to be left exactly as it was, with the frame's own `track`.
 
 To make more than a figure that waves (a film with shots, a camera, acting and effects), read the
 skills at https://github.com/univers42/skills-hydrawn first: they have the craft, and scripts

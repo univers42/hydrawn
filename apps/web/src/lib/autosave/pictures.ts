@@ -39,7 +39,9 @@ interface Held {
 const asKnown = (field: BlobField, held: Held): BlobBearer => ({
   isDeleted: false,
   [field]: held.bytes,
-  ...(held.take === undefined ? {} : { scene: { voice: { id: held.take } } }),
+  ...(held.take === undefined
+    ? {}
+    : { scene: field === "track" ? { track: held.take } : { voice: { id: held.take } } }),
 });
 
 /** What one other side — the server, or the room — is known to hold as each element's big bytes. */
@@ -66,7 +68,8 @@ export class PictureLedger {
       for (const field of BLOB_FIELDS) {
         const bytes = element[field];
         if (bytes !== undefined) {
-          this.fields(element.id).set(field, { bytes, take: element.scene?.voice?.id });
+          const take = field === "track" ? element.scene?.track : element.scene?.voice?.id;
+          this.fields(element.id).set(field, { bytes, take });
           continue;
         }
         const had = this.held.get(element.id)?.get(field);

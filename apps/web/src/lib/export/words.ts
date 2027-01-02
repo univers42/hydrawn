@@ -29,7 +29,7 @@ export interface FilmWords {
     width: number,
     height: number,
     length: string,
-    voice: "with" | "without" | null,
+    voice: "with" | "without" | "sound" | null,
   ) => string;
   /** What the browser can make is still being asked. */
   asking: string;
@@ -106,7 +106,12 @@ export const FILM_WORDS_EN: FilmWords = {
   formats: { mp4: "MP4", webm: "WebM", gif: "GIF" },
   facts: (width, height, length, voice) =>
     `${width} × ${height}, ${length}${
-      voice === "with" ? ", with your voice" : voice === "without" ? ", without your voice" : ""
+      {
+        with: ", with your voice",
+        without: ", without your voice",
+        sound: ", with its sound",
+        none: "",
+      }[voice ?? "none"]
     }`,
   asking: "Asking this browser what it can make…",
   download: "Download the video",
@@ -174,7 +179,9 @@ export const FILM_WORDS_FR: FilmWords = {
   formats: { mp4: "MP4", webm: "WebM", gif: "GIF" },
   facts: (width, height, length, voice) =>
     `${width} × ${height}, ${length}${
-      voice === "with" ? ", avec votre voix" : voice === "without" ? ", sans votre voix" : ""
+      { with: ", avec votre voix", without: ", sans votre voix", sound: ", avec le son", none: "" }[
+        voice ?? "none"
+      ]
     }`,
   asking: "On demande à ce navigateur ce qu'il sait faire…",
   download: "Télécharger la vidéo",

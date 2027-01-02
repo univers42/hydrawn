@@ -37,6 +37,10 @@ The name in the timeline header chooses the current presentation. Blocks, total 
 - **Zooms** with the three buttons, or with Ctrl/Cmd and the wheel, about the pointer. It
   opens with the whole film in sight if that leaves the blocks a readable size.
 
+Under the scenes are the film's tracks — captions, effects, sounds, music — and over the
+board the film itself when it is played: [`mix.md`](mix.md). The button with three lines hides
+them, and the timeline is then as low as it was.
+
 The Scenes list in the panel does what it did; the two are two ways to the same scenes.
 
 **On a tablet** the targets are a finger's, 40 px. A tap selects; a swipe over a scene that

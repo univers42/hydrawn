@@ -629,6 +629,10 @@ and the player, the exporter and the panel all read its answer (`scenePlan()` �
 - `scene.note` is the sentence and times nothing; `scene.target` is the estimate. Both
   are written by `engine.addScenes` and `engine.setSceneNote` (`make-a-video.md`).
 
+A scene that is **cut on the timeline** plays the parts of its clock that are left, each at
+its speed: how long it lasts is the sum of them, and only its picture is cut, never its voice
+([`mix.md`](mix.md)).
+
 ## Its voice
 
 A scene's voice is heard whenever the scene is played — Play, Play this scene, Listen — and

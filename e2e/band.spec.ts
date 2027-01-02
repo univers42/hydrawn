@@ -252,10 +252,14 @@ test("open, it covers nothing of the chrome, nor of where the board is drawn on"
     await expect(part).toBeVisible();
     expect(apart(strip, await boxOf(part)), `${name} is under the timeline`).toBe(true);
   }
-  expect(strip.y, "and OPEN_CANVAS is still open").toBeGreaterThanOrEqual(
-    board.box.y + OPEN_CANVAS.bottom,
-  );
   expect(strip.bottom).toBeLessThanOrEqual(800);
+  // With its tracks (`mix.spec.ts`) it leaves most of the board; without them, as it was,
+  // all of where a spec draws.
+  expect(strip.y).toBeGreaterThan(board.box.y + board.box.height * 0.6);
+  await band(page).getByRole("button", { name: "Show or hide the tracks" }).click();
+  await expect
+    .poll(async () => (await boxOf(band(page))).y, "and OPEN_CANVAS is still open")
+    .toBeGreaterThanOrEqual(board.box.y + OPEN_CANVAS.bottom);
   // The panel's foot is reached by its own scroll, not hidden under the band.
   expect((await boxOf(inspector(page))).bottom).toBeLessThanOrEqual((await boxOf(zoomBar(page))).y);
 });

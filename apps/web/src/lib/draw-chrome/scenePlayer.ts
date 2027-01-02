@@ -32,6 +32,8 @@
  * No oracle: Excalidraw plays nothing.
  */
 
+import { sceneMs, type Piece } from "../mix/pieces.ts";
+
 export interface PlayerScene {
   frameId: string;
   /** How long its children take to come in, in milliseconds. */
@@ -40,6 +42,8 @@ export interface PlayerScene {
   holdMs: number;
   /** How it gives way to the next scene. */
   transition: "fly" | "cut" | "fade";
+  /** What of it is played, where it is cut (`mix/pieces.ts`); absent is all of it. */
+  pieces?: readonly Piece[];
 }
 
 export interface PlayerState {
@@ -61,6 +65,9 @@ export interface PlayerDeps {
    * The engine's `setPlayback`: scene `frameId`, `tMs` after it began, `showMs` after Play
    * was pressed. All three have to reach the engine — a function that takes two still
    * fits this type, and every motion then starts again in every scene.
+   *
+   * `tMs` is of the scene **as it is played**: which moment of the drawing that is, in a
+   * scene that is cut, is `drawnAt`'s to say, and its voice follows the time played.
    */
   show: (frameId: string, tMs: number, showMs: number) => void;
   /**
@@ -249,7 +256,7 @@ export class ScenePlayer {
       // before its end stays where it had got to.
       const held = this.landed;
       if (!this.leaveFor(this.waiting.index, this.waiting.cut) && held) {
-        const at = Math.min(this.elapsed, scene.drawMs + scene.holdMs);
+        const at = Math.min(this.elapsed, sceneMs(scene));
         this.deps.show(scene.frameId, at, this.showMs);
       }
       return;
@@ -264,7 +271,7 @@ export class ScenePlayer {
       return;
     }
     this.elapsed += passed;
-    const whole = scene.drawMs + scene.holdMs;
+    const whole = sceneMs(scene);
     if (this.elapsed < whole) {
       this.deps.show(scene.frameId, this.elapsed, this.showMs);
       this.arm();
@@ -340,7 +347,10 @@ export class ScenePlayer {
    * and it is shown again once they are all there; neither clock runs.
    */
   private showDrawn(index: number): void {
-    const { frameId, drawMs } = this.scenes[index]!;
+    const scene = this.scenes[index]!;
+    const { frameId } = scene;
+    // Of a scene that is cut, the last of what is played of it.
+    const drawMs = scene.pieces ? sceneMs(scene) : scene.drawMs;
     this.deps.show(frameId, drawMs, this.showMs);
     const whole = (): void => {
       this.frame = null;

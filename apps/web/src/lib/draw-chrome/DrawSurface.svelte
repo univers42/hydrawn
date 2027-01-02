@@ -364,6 +364,11 @@
   import { BandWrites } from "../video/bandWrites.ts";
   import { bandBlocks, takesView } from "./band.ts";
   import DrawBand from "./DrawBand.svelte";
+  import { cutPlan } from "../mix/boardMix.ts";
+  import { tracksPx } from "../mix/lanes.ts";
+  import { drawnAt, sceneMs } from "../mix/pieces.ts";
+  import FilmMonitor from "../mix/FilmMonitor.svelte";
+  import { Studio } from "../mix/studio.svelte.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
@@ -1889,10 +1894,8 @@
   const playScene = $derived.by(() => {
     const frameId =
       summary.scene?.frameId ?? (summary.enter ? sceneToPlay(summary.enter.scene) : null);
-    const planned = frameId
-      ? engine?.scenePlan().find((scene) => scene.frameId === frameId)
-      : undefined;
-    return planned ? { frameId: planned.frameId, lengthMs: planned.drawMs + planned.holdMs } : null;
+    const planned = frameId ? planOf(frameId) : undefined;
+    return planned ? { frameId: planned.frameId, lengthMs: sceneMs(planned) } : null;
   });
   const scenePlay = $derived.by<ScenePlayHost>(() => {
     const moment = playingHere ? herePlayhead : scrubbed;
@@ -3405,8 +3408,20 @@
 
   /** How long the engine says scene `frameId` is; `null` when there is none. */
   function sceneLength(frameId: string): number | null {
-    const scene = engine?.scenePlan().find((each) => each.frameId === frameId);
-    return scene ? scene.drawMs + scene.holdMs : null;
+    const scene = planOf(frameId);
+    return scene ? sceneMs(scene) : null;
+  }
+
+  /** Scene `frameId` as the engine plans it, and what of it is played. */
+  function planOf(frameId: string): PlayerScene | undefined {
+    return engine ? cutPlan(engine).find((scene) => scene.frameId === frameId) : undefined;
+  }
+
+  /** The moment of its drawing a scene shows `tMs` after it began: another, once it is cut. */
+  function momentDrawn(frameId: string, tMs: number): number {
+    if (!studio.mixes.get(frameId)?.pieces.length) return tMs;
+    const scene = playing.find((each) => each.frameId === frameId) ?? planOf(frameId);
+    return scene ? drawnAt(scene, tMs) : tMs;
   }
 
   /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
@@ -3966,7 +3981,7 @@
   /** A film is on: playing, or paused. */
   const filmOn = $derived(play.status === "playing" || play.status === "paused");
   /** The scenes being played, so a scene's index is turned back into its slide. */
-  let playing: { frameId: string }[] = [];
+  let playing: PlayerScene[] = [];
   /** A recording that was started to capture this play, and ends when it does. */
   let recordingThePlay = $state(false);
 
@@ -3990,7 +4005,7 @@
       stopPlayingHere();
       return;
     }
-    const scene = engine.scenePlan().find((each) => each.frameId === frameId);
+    const scene = planOf(frameId);
     if (!scene) return;
     refreshVoices();
     endPick();
@@ -4009,6 +4024,7 @@
     // is a choice shown on the drawing.
     sceneScrub?.stop();
     choicePreview?.stop();
+    studio.close();
     boardVoice?.player.stop();
     if (!playingHere) return;
     playingHere = false;
@@ -4075,7 +4091,7 @@
     clearNotice();
     boardVoice?.wake();
     refreshVoices();
-    const scenes = scenesToPlay(slides, engine.scenePlan());
+    const scenes = scenesToPlay(slides, cutPlan(engine));
     playing = scenes;
     const frameId = slides[from]?.frameId;
     scenePlayer.play(
@@ -4095,6 +4111,14 @@
     const selected = fromSelection
       ? engine.getSelectedElements().find((element) => element.type === "frame")?.id
       : undefined;
+    // With something laid over it, it is the finished film that is played: what is heard and
+    // seen is then what will be downloaded (`docs/reference/mix.md`).
+    refreshPathStops(true);
+    if (!presenting && studio.mixed) {
+      const from = filmScenes.findIndex((scene) => scene.frameId === selected);
+      studio.open("cinema", Math.max(0, from), "scene");
+      return;
+    }
     if (!presenting)
       await enterPresent({
         film: selected ? (filmOfScene(membership, selected) ?? null) : current.name,
@@ -4126,7 +4150,7 @@
     // The first scene's pictures, decoded before anything is filmed: the player shows
     // nothing of a scene that is not whole, and the take would open on the board as it
     // is edited until it was.
-    const first = scenesToPlay(slides, engine.scenePlan())[0];
+    const first = scenesToPlay(slides, cutPlan(engine))[0];
     if (first) {
       await untilReady(
         () => engine?.sceneReady(first.frameId) ?? true,
@@ -4146,7 +4170,7 @@
     showBusy({
       presenting,
       // A moment looked at from the slider is a show too: the board is not as drawn.
-      playingHere: playingHere || scrubbed !== null,
+      playingHere: playingHere || scrubbed !== null || studio.on,
       exporting: filming,
       recording: recording?.status ?? null,
     }),
@@ -4530,7 +4554,8 @@
       facts: filmFacts,
       file: filmIn,
       board: {
-        voices: said.filter((voice) => voice !== null).length,
+        voices: Math.max(said.filter((voice) => voice !== null).length, studio.sounding),
+        mixed: studio.sounding > 0,
         onTheWay: said.flatMap((voice, at) => (voice && !voice.hasSound ? [at + 1] : [])),
         barred: (format) => filmIn(format)?.barred ?? 0,
       },
@@ -4580,7 +4605,8 @@
     const faces = (id?: number): string => board.fontFamily(id);
     if (await loadTextFaces(document.fonts, currentSlideElements(), faces)) board.fontsLoaded();
     const canvas = canvasHost?.querySelector("canvas");
-    const scenes = scenesToPlay(slides, board.scenePlan());
+    refreshPathStops(true);
+    const scenes = scenesToPlay(slides, cutPlan(board));
     const file = filmFile(board, scenes, picks, format);
     if (!canvas || !file) return null;
     const voices = board.sceneVoices();
@@ -4592,6 +4618,7 @@
       scenes,
       canvas,
       engine: board,
+      ...(studio.mixed ? { mix: studio.job() } : {}),
       ...(voiced
         ? {
             sound: {
@@ -4667,18 +4694,20 @@
   }
 
   /** The scenes the board tab and the timeline list: the frames, in path order. */
-  function refreshPathStops(): void {
-    if (!(showPath || bandOpen || anyTurned(turned)) || !engine) return;
+  function refreshPathStops(asked = false): void {
+    const shown = showPath || bandOpen || studio.on || anyTurned(turned);
+    if (!(asked || shown) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesOfFilm(elements, current.name).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
     // the lengths the engine's plan.
-    const plan = engine.scenePlan();
+    const plan = cutPlan(engine);
     cardRows = rowsOfScript(slidesFromScene(elements), elements, plan);
     const listed = new Set(pathStops.map((s) => s.frameId));
     scriptRows = cardRows.filter((row) => listed.has(row.frameId));
     scriptFlies = scenesToPlay(pathStops, plan).some((scene) => scene.transition === "fly");
     refreshFilm(scenesToPlay(pathStops, plan));
+    studio.read();
   }
 
   /**
@@ -4773,8 +4802,7 @@
 
   /** Its sentence, "" when it has none. */
   function noteOf(frameId: string): string | undefined {
-    const frame = frameOf(frameId);
-    return frame && (frame.scene?.note ?? "");
+    return engine?.sceneNote(frameId);
   }
 
   /** What it shows, "" with nothing written of it. */
@@ -4906,6 +4934,7 @@
   function toggleBand(byKey = false): void {
     if (presenting || !bandOffered) return;
     if (bandOpen) {
+      studio.close();
       band?.giveKeys();
       bandOpen = false;
       return;
@@ -4920,7 +4949,7 @@
   const bandLayout = $derived.by(() => {
     // The rate is read from the board, and `filmFacts` is when it was last looked at.
     void filmFacts;
-    if (!bandShown || !engine) return null;
+    if (!(bandShown || studio.on) || !engine) return null;
     return filmLayout(engine, filmScenes, filmState?.picks ?? FIRST_PICKS);
   });
   const blocksOfBand = $derived.by(() => {
@@ -4944,11 +4973,69 @@
       refreshPathStops();
     },
     held: sayHeld,
-    aside: (write) => {
+    aside: asideForWrite,
+  });
+
+  /** What is looked at — a moment of a scene, or the film — steps aside for a write. */
+  function asideForWrite(write: () => void): void {
+    studio.letWrite(() => {
       if (sceneScrub) sceneScrub.aside(write, sceneLength);
       else write();
-    },
-  });
+    });
+  }
+
+  /** The timeline's tracks, and the film as it will be downloaded (`docs/reference/mix.md`). */
+  const studio = untrack(
+    () =>
+      new Studio({
+        engine: () => engine,
+        scenes: () => filmScenes,
+        layout: () => bandLayout,
+        noteOf: (frameId) => noteOf(frameId) ?? "",
+        envOf: (frameId) => voiceFor(sceneVoices, frameId)?.env,
+        size: (side) =>
+          engine?.filmSize(
+            (filmState?.picks ?? FIRST_PICKS).shape,
+            side,
+            undefined,
+            filmScenes[0]?.frameId,
+          ) ?? null,
+        canvas: () => canvasHost?.querySelector("canvas") ?? null,
+        write: (action) => {
+          const write = (): void => {
+            // The view has gone nowhere, and nothing is selected by this.
+            const viewed = broughtTo;
+            runOnEngine(action);
+            broughtTo = viewed;
+            refreshPathStops(true);
+          };
+          if (sceneScrub) sceneScrub.aside(write, sceneLength);
+          else write();
+        },
+        held: sayHeld,
+        notify,
+        clear: () => {
+          clearNotice();
+          textEditor?.end();
+          endPick();
+          if (shownAct !== null) previewAct(null);
+          stopPlayingHere();
+          refreshVoices();
+          refreshPathStops(true);
+        },
+        filming: (on) => (cameraIsFilms = on),
+        save: (name, text) =>
+          downloadBlob(current.name ? `${current.name}.srt` : name, new Blob([text])),
+        storage: typeof localStorage === "undefined" ? undefined : localStorage,
+        tall: () => window.innerHeight >= (formFactor === "tablet" ? 900 : 640),
+      }),
+  );
+
+  /** The timeline's Play: the film over the board from `ms`, or a pause where it is. */
+  function playFromBand(ms: number): void {
+    if (studio.on) studio.toggle();
+    else studio.open("desk", ms);
+  }
 
   /** The scene the view was last brought to, by a look in the timeline or by `visitStop`,
    *  since the one selected was picked. */
@@ -4969,6 +5056,12 @@
 
   function pickFromBand(frameId: string): void {
     if (!engine) return;
+    if (studio.on) {
+      // The film is what is looked at: a scene of it is a place in it.
+      const place = bandLayout?.places.find((each) => each.frameId === frameId);
+      if (place) studio.seek(place.startMs);
+      return;
+    }
     stopPlayingHere();
     // The engine takes a scene somebody else holds out of any selection, which would leave
     // hers empty: it is shown to her and said to be theirs, and what she has she keeps.
@@ -5161,6 +5254,12 @@
       return true;
     }
     if (presenting || following) return false;
+    if (studio.on) {
+      event.preventDefault();
+      event.stopPropagation();
+      studio.close();
+      return true;
+    }
     const target = eventOrigin(event) as Element | null;
     // A choice being tried is let go by its own row's keys (`onChoiceKeydown`).
     if (previewing.trying !== null) return false;
@@ -5438,7 +5537,7 @@
         showSlide(Math.max(0, slide), { instant: cut, played: true, onDone: landed });
       },
       show: (frameId, tMs, showMs) => {
-        engine?.setPlayback(frameId, tMs, showMs);
+        engine?.setPlayback(frameId, momentDrawn(frameId, tMs), showMs);
         // Its voice, wherever the scene's clock is.
         boardVoice?.player.follow(frameId, tMs);
         // Played where it stands: the panel's slider follows the scene's clock.
@@ -5465,7 +5564,7 @@
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
       show: (frameId, tMs, showMs, again) => {
-        engine?.setPlayback(frameId, tMs, showMs);
+        engine?.setPlayback(frameId, momentDrawn(frameId, tMs), showMs);
         // A short piece of what is said there, as the picture is a moment of what is drawn.
         // Not again for a moment that was only set aside for a write, and is back.
         if (!again) boardVoice?.player.blip(frameId, tMs);
@@ -5745,6 +5844,7 @@
     void recordingSession?.finish();
     librarySession?.end();
     planMaker?.stop();
+    studio.dispose();
     boardVoice?.dispose();
     boardVoice = null;
     aiLink?.turnOff();
@@ -6338,6 +6438,9 @@
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
   class:band-open={bandShown}
+  style:--mix-height={bandShown && studio.tracks && filmScenes.length > 0
+    ? `${tracksPx(studio.laid, formFactor === "tablet")}px`
+    : undefined}
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   use:keysHome={() => presenting}
@@ -6926,7 +7029,7 @@
   {/if}
 
   <!-- Not over a phone's board panel: it sat on the panel's own close button. -->
-  {#if ownProfile && !presenting && !zenMode && !(formFactor === "phone" && showPath)}
+  {#if ownProfile && !presenting && !zenMode && !studio.on && !(formFactor === "phone" && showPath)}
     <CollabProfile
       profile={ownProfile}
       bind:open={profileOpen}
@@ -7150,6 +7253,7 @@
       totalMs={bandLayout?.lengthMs ?? 0}
       selectedId={sceneAlone}
       at={playingHere ? herePlayhead : scrubbed}
+      {studio}
       tablet={formFactor === "tablet"}
       onPick={pickFromBand}
       onLook={lookFromBand}
@@ -7159,11 +7263,20 @@
           from,
           to,
         )}
-      onLength={(frameId, askedMs) => bandWrites.length(frameId, askedMs)}
+      onLength={(frameId, askedMs) => {
+        const cut = studio.endScene(frameId, askedMs);
+        if (cut !== null) return { lengthMs: cut, kept: null };
+        return bandWrites.length(frameId, askedMs);
+      }}
       onSeam={(frameId, glide) => bandWrites.seam(frameId, glide)}
       onNewVideo={() => (showVideo = true)}
+      onPlay={playFromBand}
       onClose={() => toggleBand()}
     />
+  {/if}
+
+  {#if studio.on}
+    <FilmMonitor {studio} onClose={() => studio.close()} />
   {/if}
 
   {#if projectHref && !presenting && !zenMode && formFactor !== "phone"}

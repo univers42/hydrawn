@@ -39,7 +39,13 @@
     const file = offer && host.file(offer.format);
     if (!offer || !file) return "";
     const voice =
-      board.voices === 0 || offer.format === "gif" ? null : offer.voiced ? "with" : "without";
+      board.voices === 0 || offer.format === "gif"
+        ? null
+        : !offer.voiced
+          ? "without"
+          : board.mixed
+            ? "sound"
+            : "with";
     return words.facts(file.width, file.height, clock(file.lengthMs), voice);
   });
   // A GIF is one size and one rate: a row that would change nothing is not shown.

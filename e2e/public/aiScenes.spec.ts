@@ -313,6 +313,7 @@ const SAMPLES: Record<keyof typeof drawElementSchema.shape, unknown> = {
   dataUrl: "data:image/png;base64,iVBORw0KGgo=",
   drawPlan: "p1:AAAA",
   sound: "data:audio/webm;base64,AAAA",
+  track: "data:audio/webm;base64,AAAA",
   embedUrl: "https://example.com/",
   baseHeight: 90,
   created: 1_700_000_000_000,
@@ -379,6 +380,8 @@ test("every field a scene is sent with is kept, or refused by its name", async (
     rate: 25,
     paper: "#fff3bf",
     pen: "right",
+    mix: '{"v":1,"clips":[{"i":"a","l":"sfx","k":"pop","t":0,"d":120}]}',
+    track: "m1",
   };
   expect(Object.keys(timing).filter((part) => !Object.hasOwn(parts, part))).toEqual([]);
   for (const [part, value] of Object.entries(parts)) {

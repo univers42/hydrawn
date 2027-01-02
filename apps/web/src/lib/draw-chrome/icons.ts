@@ -53,6 +53,11 @@ export type IconName =
   | "textAlignBottom"
   | "distributeX"
   | "distributeY"
+  | "play"
+  | "pause"
+  | "scissors"
+  | "captions"
+  | "tracks"
   | "band"
   | "seamCut"
   | "seamGlide"
@@ -381,6 +386,22 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     { tag: "rect", x: "6", y: "10", width: "12", height: "4", rx: "1" },
     { tag: "rect", x: "8", y: "17", width: "8", height: "4", rx: "1" },
   ],
+  play: [{ tag: "path", d: "M7 4.5v15l12-7.5Z" }],
+  pause: [
+    { tag: "line", x1: "8", y1: "5", x2: "8", y2: "19" },
+    { tag: "line", x1: "16", y1: "5", x2: "16", y2: "19" },
+  ],
+  scissors: [
+    { tag: "circle", cx: "6", cy: "6", r: "3" },
+    { tag: "circle", cx: "6", cy: "18", r: "3" },
+    { tag: "path", d: "M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" },
+  ],
+  captions: [
+    { tag: "rect", x: "3", y: "5", width: "18", height: "14", rx: "2" },
+    { tag: "path", d: "M7 15h4M14 15h3M7 11h2M12 11h5" },
+  ],
+  // Things of other lengths, one over another: the timeline's tracks.
+  tracks: [{ tag: "path", d: "M3 6h10M8 12h13M5 18h8" }],
   // The timeline: a strip cut into scenes.
   band: [
     { tag: "rect", x: "2", y: "5", width: "20", height: "14", rx: "2" },
