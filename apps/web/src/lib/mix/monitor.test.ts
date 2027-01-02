@@ -170,3 +170,20 @@ it("is silent and asks for nothing once it is paused", async () => {
   expect(shown).toHaveLength(count);
   expect(monitor.current.status).toBe("paused");
 });
+
+it("waits for the last picture as for any other, when a late frame is past the end", async () => {
+  const { monitor, world, frame, settled, shown } = page();
+  monitor.play();
+  await settled();
+  frame(1000);
+  world.ready = false;
+  frame(5000);
+  expect(monitor.current.status).toBe("waiting");
+  expect(shown.at(-1)).toBe(1000);
+  world.ready = true;
+  frame(16);
+  await settled();
+  frame(16);
+  expect(monitor.current).toEqual({ status: "ended", ms: 3000 });
+  expect(shown.at(-1)).toBe(2999);
+});

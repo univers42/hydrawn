@@ -7,8 +7,8 @@
  * still there, and comes back with an undo or with "All of it" — and the engine is asked for
  * a moment of the scene as it always was (`engine.filmScene`, `engine.setPlayback`).
  *
- * **The voice is not cut.** It is laid at the scene's first moment and heard to its end, as
- * the sound under an edited picture is: a picture is cut to the words and not the words to
+ * **The voice is not cut.** It is laid at the scene's first moment and heard for as long as
+ * the scene lasts, as the sound under an edited picture is: a picture is cut to the words and not the words to
  * the picture. To take words away, the voice has its own two ends (`sound/voiceSession.ts`).
  *
  * Pure. No oracle: Excalidraw makes no film.
@@ -77,6 +77,13 @@ export function drawnAt(scene: CutScene, tMs: number): number {
     left -= long;
   }
   return pieces.at(-1)!.to;
+}
+
+/** How long after the scene began its drawing is done, and its hold begins. */
+export function heldFrom(scene: CutScene): number {
+  if (!scene.pieces) return scene.drawMs;
+  const on = placedPieces(scene).find((piece) => piece.to > scene.drawMs);
+  return on ? on.atMs + Math.max(0, scene.drawMs - on.from) / on.speed : sceneMs(scene);
 }
 
 /** Where a piece is in the scene as it is played. */

@@ -64,7 +64,11 @@ export function weightOf(word: string): number {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[^a-z0-9]/g, "");
-  if (bare === "") return 0;
+  if (bare === "") {
+    // Another alphabet: its letters, where the syllables are not ones this can count.
+    const letters = word.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+    return letters === 0 ? 0 : 0.3 + letters * 0.45;
+  }
   if (/^\d+$/.test(bare)) return 1 + bare.length * 1.4;
   // Letters said one by one: PDF, AI. In small letters a word of no vowel is one too.
   const plain = word.replace(/['’]s\b/, "").replace(/[^\p{L}]/gu, "");
@@ -212,11 +216,12 @@ function overSpans(
     }
     return spans.at(-1)?.toMs ?? 0;
   };
-  return along(words, 0, long).map(({ text, fromMs, toMs }) => ({
-    text,
-    fromMs: place(fromMs, false),
-    toMs: place(toMs, true),
-  }));
+  return along(words, 0, long).map((word) => {
+    const fromMs = place(word.fromMs, false);
+    const toMs = place(word.toMs, true);
+    // A short word begun as a stretch begins ends in that one, not in the one before.
+    return { text: word.text, fromMs, toMs: toMs < fromMs ? place(word.toMs, false) : toMs };
+  });
 }
 
 /** The most letters a line on screen has, and the most words. */

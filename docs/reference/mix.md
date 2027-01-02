@@ -63,8 +63,9 @@ times, and a function that takes one for the other is wrong by as much as was cu
 - **the drawing's moment**: what the engine is asked for. `drawnAt()` goes from the first to
   the second, and only just before `engine.setPlayback` or `engine.filmScene`.
 
-**The voice is not cut.** It is laid at the scene's first moment and heard to its end: a
-picture is cut to the words, not the words to the picture. To take words away, the voice has
+**The voice is not cut.** It is laid at the scene's first moment and heard as it was said, for
+as long as the scene lasts: a scene cut shorter than its voice stops it, as a typed length
+does. A picture is cut to the words, not the words to the picture. To take words away, the voice has
 its own two ends ([`recording.md`](recording.md)).
 
 ## Captions

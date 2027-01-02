@@ -133,7 +133,7 @@ export function planFilm(
     spans.push({ from, to: shots.length });
   });
   if (shots.length === 0 && scenes.length > 0) {
-    shots.push({ kind: "scene", index: 0, tMs: 0 });
+    shots.push({ kind: "scene", index: 0, tMs: drawnAt(scenes[0]!, 0) });
     spans[0] = { from: 0, to: 1 };
   }
   return { shots, spans };

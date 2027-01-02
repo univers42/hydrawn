@@ -21,7 +21,7 @@
 
 import { musicLoop, isMusicKind } from "./beds.ts";
 import type { LaidClip, LaidFilm, VoiceSpan } from "./lay.ts";
-import { FILE_KIND } from "./mix.ts";
+import { FILE_KIND, hasStart } from "./mix.ts";
 import { RATE, isSoundKind, makeSoundOf, soundFacts } from "./synth.ts";
 
 export interface SoundSources {
@@ -43,7 +43,15 @@ const KNEE = 0.82;
 /** A few of the last things made, and no more of them. */
 class Kept<Thing> {
   private readonly all = new Map<string, Promise<Thing>>();
-  constructor(private readonly most: number) {}
+  constructor(private readonly least: number) {
+    this.most = least;
+  }
+  private most: number;
+
+  /** Keeps as many as are heard at once: one fewer, and each is made again every time. */
+  atOnce(count: number): void {
+    this.most = Math.max(this.least, count);
+  }
 
   get(key: string, make: () => Promise<Thing> | Thing): Promise<Thing> {
     const had = this.all.get(key);
@@ -167,20 +175,30 @@ export class Soundtrack {
     return this.made.get(`${kind} ${ms}`, () => [makeSoundOf(kind, ms)]);
   }
 
-  /** The scenes whose voice cannot be read, by their place in the film. */
+  /** The scenes with a voice or a sound file that cannot be read, by their place in the film. */
   async unheard(cancelled: () => boolean = () => false): Promise<number[]> {
-    const lost: number[] = [];
+    const lost = new Set<number>();
     for (const voice of this.film.voices) {
       if (cancelled()) break;
-      if (!(await this.voice(voice))) lost.push(voice.index);
+      if (!(await this.voice(voice))) lost.add(voice.index);
     }
-    return lost;
+    for (const clip of this.film.clips) {
+      if (cancelled()) break;
+      if (clip.kind === FILE_KIND && !(await this.source(clip))) lost.add(clip.index);
+    }
+    return [...lost].sort((a, b) => a - b);
   }
 
   /** `length` samples from sample `from` of the film on, in two channels. */
   async stretch(from: number, length: number): Promise<Float32Array[]> {
     const out = [new Float32Array(length), new Float32Array(length)];
     const [fromMs, toMs] = [(from * 1000) / RATE, ((from + length) * 1000) / RATE];
+    const heard = (from: number, to: number): boolean => from < toMs && to > fromMs;
+    this.decoded.atOnce(
+      this.film.voices.filter((voice) => heard(voice.atMs, voice.endMs)).length +
+        this.film.clips.filter((clip) => clip.kind === FILE_KIND && heard(clip.fromMs, clip.toMs))
+          .length,
+    );
     for (const clip of this.film.clips) {
       if (clip.lane === "fx" || clip.fromMs >= toMs || clip.toMs <= fromMs) continue;
       const source = await this.source(clip);
@@ -193,7 +211,7 @@ export class Soundtrack {
         {
           from,
           laid,
-          skip: clip.kind === FILE_KIND ? sampleAt(clip.skip) : 0,
+          skip: hasStart(clip) ? sampleAt(clip.skip) : 0,
           round: isMusicKind(clip.kind),
           begins: laid,
           ends: sampleAt(clip.toMs),

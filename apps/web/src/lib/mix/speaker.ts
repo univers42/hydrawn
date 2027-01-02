@@ -64,8 +64,9 @@ export class Speaker {
     const journey = this.journey;
     this.busy = true;
     void this.made(this.next).then((channels) => {
-      this.busy = false;
+      // Another stretch may be on its way by now, and busy is that one's.
       if (journey !== this.journey) return;
+      this.busy = false;
       if (channels) this.lay(channels);
       this.pump();
     });

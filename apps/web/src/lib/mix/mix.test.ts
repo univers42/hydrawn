@@ -5,6 +5,7 @@ import {
   MOST_CLIPS,
   NO_MIX,
   fits,
+  hasRoom,
   freshId,
   readMix,
   splitClip,
@@ -95,7 +96,7 @@ describe("a mix somebody else wrote", () => {
     });
     const mix = readMix(text);
     expect(mix.clips.map(({ id, at, len, amount }) => [id, at, len, amount])).toEqual([
-      ["a", 0, 600_000, 300],
+      ["a", 0, 10_800_000, 300],
       ["d", 0, 1000, 100],
     ]);
     expect(mix.captions).toEqual({ look: "pop", place: "bottom", size: 200 });
@@ -158,5 +159,33 @@ describe("what is kept", () => {
     expect(fits(null)).toBe(true);
     expect(fits("a".repeat(MAX_MIX_LENGTH))).toBe(true);
     expect(fits("é".repeat(MAX_MIX_LENGTH / 2 + 1))).toBe(false);
+  });
+});
+
+describe("a long film", () => {
+  it("keeps music longer than a scene may be held", () => {
+    const text = writeMix(withClip(NO_MIX, clip({ kind: "sunny", lane: "music", len: 720_000 })));
+    expect(readMix(text).clips[0]!.len).toBe(720_000);
+  });
+
+  it("keeps the end of a cut in a scene longer than it may be held", () => {
+    const pieces = [{ from: 0, to: 601_000, speed: 0.5 }];
+    expect(readMix(writeMix({ ...NO_MIX, pieces })).pieces).toEqual(pieces);
+  });
+
+  it("goes on with a sound and with music where they were cut", () => {
+    for (const kind of ["success", "sunny"]) {
+      const parts = splitClip(withClip(NO_MIX, clip({ kind })), "c1", 400)!.clips;
+      expect(
+        parts.map((part) => part.skip),
+        kind,
+      ).toEqual([0, 400]);
+    }
+  });
+
+  it("says when a scene has as many clips as it may", () => {
+    const clips = Array.from({ length: MOST_CLIPS }, (_, n) => clip({ id: `c${n}` }));
+    expect(hasRoom({ ...NO_MIX, clips })).toBe(true);
+    expect(hasRoom({ ...NO_MIX, clips: [...clips, clip({ id: "more" })] })).toBe(false);
   });
 });

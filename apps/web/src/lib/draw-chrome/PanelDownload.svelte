@@ -42,7 +42,9 @@
       board.voices === 0 || offer.format === "gif"
         ? null
         : !offer.voiced
-          ? "without"
+          ? board.mixed
+            ? "silent"
+            : "without"
           : board.mixed
             ? "sound"
             : "with";
@@ -80,7 +82,13 @@
       onmousedown={hold}
       onclick={() => onMake(offer.format, offer.voiced, false)}
     >
-      {offer.silent ? words.downloadSilent : offer.record ? words.downloadGif : words.download}
+      {offer.silent
+        ? board.mixed
+          ? words.downloadMute
+          : words.downloadSilent
+        : offer.record
+          ? words.downloadGif
+          : words.download}
     </button>
     <!--
       Said aloud as it changes, and where the button is: what this browser would not do,

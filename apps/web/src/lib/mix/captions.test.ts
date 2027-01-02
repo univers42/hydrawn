@@ -143,3 +143,27 @@ describe("the subtitle file", () => {
     );
   });
 });
+
+describe("a sentence in another alphabet", () => {
+  it.each(["Привет мир", "你好 世界", "مرحبا بالعالم"])("%s is given its time", (sentence) => {
+    const [first, last] = wordsOf(sentence, 4000, null);
+    expect(first!.toMs).toBeGreaterThan(first!.fromMs + 500);
+    expect(last!.toMs).toBeGreaterThan(last!.fromMs + 500);
+    expect(weightOf("—")).toBe(0);
+  });
+});
+
+it("no word ends before it begins, however many share a short voice", () => {
+  const voice = voiceOf(
+    [
+      [0, 20],
+      [120, 140],
+    ],
+    200,
+  );
+  for (const count of [3, 50, 200, 333]) {
+    for (const word of wordsOf(Array(count).fill("a").join(" "), 200, voice)) {
+      expect(word.toMs).toBeGreaterThanOrEqual(word.fromMs);
+    }
+  }
+});

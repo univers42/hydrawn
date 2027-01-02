@@ -32,7 +32,7 @@
  * No oracle: Excalidraw plays nothing.
  */
 
-import { sceneMs, type Piece } from "../mix/pieces.ts";
+import { heldFrom, sceneMs, type Piece } from "../mix/pieces.ts";
 
 export interface PlayerScene {
   frameId: string;
@@ -390,7 +390,7 @@ export class ScenePlayer {
     try {
       write();
     } finally {
-      if (this.landed) this.elapsed = Math.min(this.elapsed, scene.drawMs);
+      if (this.landed) this.elapsed = Math.min(this.elapsed, heldFrom(scene));
       this.deps.show(scene.frameId, this.landed ? this.elapsed : 0, this.showMs);
       if (this.state.status === "ended") {
         // Its last moment was up and nothing ticked: it is played again from its hold.

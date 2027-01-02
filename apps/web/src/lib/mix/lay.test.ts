@@ -158,3 +158,24 @@ describe("the effects at a moment", () => {
     for (const kind of EFFECT_KINDS) expect(effectFacts(kind).ms).toBeGreaterThan(100);
   });
 });
+
+describe("effects at the same time", () => {
+  it("add up, a flash and a fade as the others do", () => {
+    for (const [kind, key] of [
+      ["flash", "white"],
+      ["fadeIn", "black"],
+      ["fadeOut", "black"],
+    ] as const) {
+      const one = {
+        ...clip({ kind, len: 1000, amount: 50 }),
+        frameId: "one",
+        index: 0,
+        fromMs: 0,
+        toMs: 1000,
+      };
+      const alone = lookAt([one], 500)[key];
+      expect(alone).toBeGreaterThan(0);
+      expect(lookAt([one, one], 500)[key], kind).toBeCloseTo(Math.min(1, alone * 2), 6);
+    }
+  });
+});

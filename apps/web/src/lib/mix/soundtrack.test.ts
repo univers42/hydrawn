@@ -8,6 +8,7 @@ import { PEAK, RATE, SOUND_KINDS, makeSoundOf, soundFacts } from "./synth.ts";
 const clip = (patch: Partial<LaidClip>): LaidClip => ({
   id: "c1",
   frameId: "one",
+  index: 0,
   lane: "sfx",
   kind: "file",
   at: 0,
@@ -172,4 +173,46 @@ describe("loudness", () => {
     expect(held(3)).toBeLessThanOrEqual(1);
     expect(held(0.95)).toBeGreaterThan(held(0.9));
   });
+});
+
+describe("a clip that was cut", () => {
+  it.each(["success", "sunny"])(
+    "%s goes on where it was, and is heard as if it were whole",
+    async (kind) => {
+      const lane = kind === "sunny" ? "music" : "sfx";
+      const whole = film({ clips: [clip({ kind, lane, toMs: 900, len: 900 })] });
+      const second = clip({ kind, lane, fromMs: 400, toMs: 900, len: 500, skip: 400 });
+      const [left] = await new Soundtrack(whole, sources({})).stretch(at(450), 2000);
+      const [right] = await new Soundtrack(film({ clips: [second] }), sources({})).stretch(
+        at(450),
+        2000,
+      );
+      expect(left!.some((sample) => Math.abs(sample) > 0.001)).toBe(true);
+      left!.forEach((sample, n) => expect(right![n]).toBeCloseTo(sample, 5));
+    },
+  );
+});
+
+it("reads each of many files once, when all are heard at the same time", async () => {
+  let reads = 0;
+  const clips = Array.from({ length: 7 }, (_, n) =>
+    clip({ frameId: `f${n}`, toMs: 3000, len: 3000 }),
+  );
+  const track = new Soundtrack(film({ clips }), {
+    voice: () => Promise.resolve(null),
+    file: () => {
+      reads += 1;
+      return Promise.resolve(steady(3000, 0.01));
+    },
+  });
+  for (let from = 0; from < 5; from++) await track.stretch(at(from * 100), at(100));
+  expect(reads).toBe(7);
+});
+
+it("says which scene's sound file cannot be read, before anything is made", async () => {
+  const clips = [clip({ index: 2 }), clip({ id: "c2", index: 2 }), clip({ kind: "pop", index: 0 })];
+  expect(await new Soundtrack(film({ clips }), sources({})).unheard()).toEqual([2]);
+  expect(await new Soundtrack(film({ clips }), sources({ file: steady(10, 1) })).unheard()).toEqual(
+    [],
+  );
 });

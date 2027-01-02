@@ -309,6 +309,27 @@ describe("LiveSceneBroadcaster and a scene's sound", () => {
     expect(broadcaster.withPictures([narrated(2, "t2")])).toEqual([narrated(2, "t2")]);
   });
 
+  it("lists a scene with a sound file, narrated or not, with whether all its sounds are here", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    const music = (id: string, patch: Record<string, unknown>) =>
+      ({ ...el(id, 1), type: "frame", ...patch }) as StampedElement;
+    const alone = music("alone", { scene: { track: "m1" }, track: SOUND });
+    const lacking = { voice: { id: "t1", ms: 4200 }, track: "m1" };
+    broadcaster.reset([
+      alone,
+      music("waiting", { scene: { track: "m1" } }),
+      music("both", { scene: lacking, sound: SOUND }),
+    ]);
+    expect(broadcaster.inventory()).toEqual({
+      alone: [1, 10, 1],
+      waiting: [1, 10, 0],
+      both: [1, 10, 0],
+    });
+    expect(
+      broadcaster.missing({ alone: [1, 10, 0], waiting: [1, 10, 0], both: [1, 10, 0] }),
+    ).toEqual([alone]);
+  });
+
   it("lists a narrated scene with whether its sound is here", () => {
     const broadcaster = new LiveSceneBroadcaster();
     const waiting = { ...narrated(2, "t1"), id: "waiting" } as StampedElement;

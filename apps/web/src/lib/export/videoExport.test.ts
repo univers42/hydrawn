@@ -283,3 +283,9 @@ describe("renderFilm", () => {
     await expect(render()).rejects.toThrow("the encoder gave up");
   });
 });
+
+it("a video too short for a picture has the first moment that was kept, not the drawing's", () => {
+  const pieces = [{ from: 100, to: 190, speed: 3 }];
+  const { shots } = planFilm([{ ...SCENES[0]!, pieces }], 10, () => 0);
+  expect(shots).toEqual([{ kind: "scene", index: 0, tMs: 100 }]);
+});

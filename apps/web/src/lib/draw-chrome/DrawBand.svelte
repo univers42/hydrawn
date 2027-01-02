@@ -157,6 +157,10 @@
     if (!whole) return;
     const onWheel = (event: WheelEvent): void => {
       const zooms = event.ctrlKey || event.metaKey;
+      // Tracks there is no room for are scrolled to over the tracks, as any list is; over
+      // the ruler and the scenes the wheel goes along the film, as it always does.
+      const tall = scroller && scroller.scrollHeight > scroller.clientHeight + 1;
+      if (!zooms && tall && (event.target as Element).closest(".lanes")) return;
       const along = zooms ? 0 : wheelAlong(event, width);
       if (!zooms && along === 0) return;
       event.preventDefault();

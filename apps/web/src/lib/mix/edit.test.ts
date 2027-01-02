@@ -164,3 +164,30 @@ it("snaps the nearer of a clip's two ends to the nearest mark in reach", () => {
   expect(edit.snapBy([100, 400], [110, 395], 20)).toBe(-5);
   expect(edit.snapBy([100, 400], [200], 20)).toBe(0);
 });
+
+describe("the end of the film", () => {
+  const ref = { frameId: "three", id: "c1" };
+  it("is as far as a clip can be moved, so that it can still be seen and picked", () => {
+    const mixes = on("three", { clips: [clip()] });
+    const clips = written(edit.movedTo(scenes, mixes, ref, 99_000)).get("three")!.clips;
+    expect(4500 + clips[0]!.at).toBeLessThan(6500);
+  });
+
+  it("has no room for a clip again after one that reaches it", () => {
+    const mixes = on("three", { clips: [clip({ at: 500, len: 1500 })] });
+    expect(edit.repeated(scenes, mixes, ref)).toBeNull();
+    expect(edit.repeated(scenes, on("three", { clips: [clip({ at: 0 })] }), ref)).not.toBeNull();
+  });
+});
+
+describe("a sound made once, cut in two", () => {
+  it("has no more in its second part than is left of it", () => {
+    const bell = clip({ kind: "success", at: 400, len: 300, skip: 400 });
+    const ref = { frameId: "one", id: "c1" };
+    const longer = edit.endedTo(scenes, on("one", { clips: [bell] }), ref, "end", 9000)!;
+    const made = edit.newClip("sfx", "success", 9000).len;
+    expect(written(longer).get("one")!.clips[0]!.len).toBe(made - 400);
+    const earlier = edit.endedTo(scenes, on("one", { clips: [bell] }), ref, "start", 300)!;
+    expect(written(earlier).get("one")!.clips[0]).toMatchObject({ at: 300, skip: 300 });
+  });
+});

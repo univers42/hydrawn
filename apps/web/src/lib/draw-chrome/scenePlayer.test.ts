@@ -408,6 +408,19 @@ describe("ScenePlayer", () => {
     expect(shown.at(-1)).toEqual(["one", 400, 400]);
   });
 
+  it("takes nothing back from a slowed scene that is still being drawn", () => {
+    const { player, shown, land, tick } = setup();
+    // Drawn for 1000 ms and held for 500, at half the speed: drawn until 2000 of the show.
+    player.play([{ ...SCENES[0]!, pieces: [{ from: 0, to: 1500, speed: 0.5 }] }]);
+    land();
+    tick(1600);
+    player.aside(() => {});
+    expect(shown.at(-1)).toEqual(["one", 1600, 1600]);
+    tick(1000);
+    player.aside(() => {});
+    expect(shown.at(-1), "held: from the start of its hold").toEqual(["one", 2000, 2600]);
+  });
+
   it("holds a scene again, from the start of its hold, when it is written to while held", () => {
     const { player, shown, last, land, tick } = setup();
     player.play([SCENES[0]!]);

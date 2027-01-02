@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { bandClock, xOf, type BandView } from "../draw-chrome/band.ts";
   import type { ClipRef } from "./edit.ts";
   import { snapBy } from "./edit.ts";
@@ -134,7 +135,13 @@
     if (!done) return;
     event.preventDefault();
     event.stopPropagation();
+    // A clip moved into another scene is another button, and the one that had the focus is
+    // gone before anything could ask whether it did.
+    void tick().then(focusPicked);
   }
+
+  const focusPicked = (): void =>
+    lanes?.querySelector<HTMLElement>('.clip[aria-pressed="true"]')?.focus({ preventScroll: true });
 
   let lanes: HTMLElement;
   // What the keys have just picked or moved is another button, or the same one elsewhere:
@@ -143,7 +150,7 @@
     void studio.picked;
     const root = lanes.getRootNode() as Document | ShadowRoot;
     if (!lanes.contains(root.activeElement)) return;
-    lanes.querySelector<HTMLElement>('.clip[aria-pressed="true"]')?.focus({ preventScroll: true });
+    focusPicked();
   });
 </script>
 

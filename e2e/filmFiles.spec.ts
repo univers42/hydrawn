@@ -516,7 +516,7 @@ test("a voice this browser cannot read stops the film before its first picture, 
   await watchPictures(page);
   await button(page, "Download the video").click();
   await expect(boardPanel(page).getByRole("status").first()).toContainText(
-    "The voice of scene 2 could not be read here, so nothing was made.",
+    "The sound of scene 2 could not be read here, so nothing was made.",
   );
   await expect(filmProgress(page)).toHaveCount(0);
   expect(await takenPictures(page), "not one picture was made").toEqual([]);

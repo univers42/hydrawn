@@ -3419,8 +3419,11 @@
 
   /** The moment of its drawing a scene shows `tMs` after it began: another, once it is cut. */
   function momentDrawn(frameId: string, tMs: number): number {
-    if (!studio.mixes.get(frameId)?.pieces.length) return tMs;
-    const scene = playing.find((each) => each.frameId === frameId) ?? planOf(frameId);
+    // What is played is the plan it began with. Anything else is the scene as it is now,
+    // and not as it was when it was last played.
+    const played = presenting || playingHere;
+    const scene =
+      (played ? playing.find((each) => each.frameId === frameId) : undefined) ?? planOf(frameId);
     return scene ? drawnAt(scene, tMs) : tMs;
   }
 
@@ -4007,6 +4010,8 @@
     }
     const scene = planOf(frameId);
     if (!scene) return;
+    // The film is over the board, and has the scene's voice in it: one of them at a time.
+    studio.close();
     refreshVoices();
     endPick();
     if (shownAct !== null) previewAct(null);

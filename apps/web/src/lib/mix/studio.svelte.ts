@@ -33,6 +33,7 @@ import {
   FILE_KIND,
   NO_CAPTIONS,
   fits,
+  hasRoom,
   withClip,
   writeMix,
   type Captions,
@@ -202,10 +203,8 @@ export class Studio {
 
   /** The scenes of the film with a sound laid on them: what makes it a film with sound. */
   get sounding(): number {
-    return this.deps
-      .scenes()
-      .filter(({ frameId }) => this.mixes.get(frameId)?.clips.some((clip) => clip.lane !== "fx"))
-      .length;
+    const heard = this.laid?.clips.filter((clip) => clip.lane !== "fx") ?? [];
+    return heard.filter((clip, at) => heard.findIndex((a) => a.index === clip.index) === at).length;
   }
 
   readonly pickedClip = $derived.by<LaidClip | null>(() => {
@@ -249,7 +248,7 @@ export class Studio {
     // A scene somebody else holds is theirs: and an edit of several is all of it or none.
     if (done.write.some(([frameId]) => this.deps.held(frameId))) return false;
     const texts = done.write.map(([frameId, mix]) => [frameId, writeMix(mix)] as const);
-    if (!texts.every(([, text]) => fits(text))) {
+    if (!texts.every(([, text]) => fits(text)) || !done.write.every(([, mix]) => hasRoom(mix))) {
       this.deps.notify(MIX_WORDS.said.full);
       return false;
     }
@@ -363,7 +362,9 @@ export class Studio {
   }
 
   repeat(ref: edit.ClipRef): boolean {
-    return this.write(edit.repeated(this.editScenes(), this.mixes, ref));
+    const done = edit.repeated(this.editScenes(), this.mixes, ref);
+    if (!done) this.deps.notify(MIX_WORDS.said.filmOver);
+    return this.write(done);
   }
 
   /** Takes the clip away: and its sound file with it, when nothing else plays it. */

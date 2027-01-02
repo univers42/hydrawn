@@ -154,6 +154,62 @@ test("the keys move a clip, make it longer and take it away", async ({ page }) =
   expect(await mixes(page)).toEqual([{}, {}, {}]);
 });
 
+test("a clip the keys take into the next scene keeps the focus, and goes on", async ({ page }) => {
+  await openTracks(page);
+  await lay(page, "Sound", "ding");
+  await clip(page, "Ding").focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect
+    .poll(async () => (await mixes(page)).map(({ clips }) => clips?.[0]?.t))
+    .toEqual([undefined, 0, undefined]);
+  await expect(clip(page, "Ding"), "another button, and the focus is on it").toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await mixes(page))[1]!.clips?.[0]?.t).toBe(100);
+});
+
+test("a cut scene played by itself shows what is left of it, with the timeline never opened", async ({
+  page,
+}) => {
+  const [first, ...rest] = film();
+  const { scene } = first as { scene: object };
+  const mix = JSON.stringify({ v: 1, cuts: [[1200, 2000]] });
+  const cut = { ...first, scene: { ...scene, mix } } as SceneElement;
+  const board = await openBoard(page, "film", { scene: [cut, ...rest] });
+  await page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    const seen: number[] = [];
+    Object.assign(window, { __moments: seen });
+    const show = engine.setPlayback.bind(engine);
+    engine.setPlayback = (...given: Parameters<typeof show>) => {
+      seen.push(given[1]);
+      return show(...given);
+    };
+  });
+  const moments = () =>
+    page.evaluate(() => (window as unknown as { __moments: number[] }).__moments.slice());
+  await board.canvas.focus();
+  await page.keyboard.press("Alt+p");
+  await expect.poll(async () => (await moments()).at(-1) ?? 0).toBeGreaterThan(1900);
+  expect(Math.min(...(await moments())), "never what was cut away").toBeGreaterThanOrEqual(1200);
+});
+
+test("watched over everything, the film's controls leave with the pointer and come back", async ({
+  page,
+}) => {
+  await openTracks(page);
+  // A film with something laid on it is the one shown this way.
+  await lay(page, "Effect", "vignette");
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox", { name: "Command palette" }).fill("Play the video");
+  await page.keyboard.press("Enter");
+  await expect(monitor(page)).toBeVisible();
+  await expect(monitor(page)).toHaveClass(/quiet/, { timeout: 5000 });
+  await page.mouse.move(500, 400);
+  await page.mouse.move(520, 410);
+  await expect(monitor(page)).not.toHaveClass(/quiet/);
+});
+
 test("a scene is cut, a part left out and another played twice as fast, and comes back whole", async ({
   page,
 }) => {

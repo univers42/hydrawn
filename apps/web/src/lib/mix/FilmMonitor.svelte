@@ -37,8 +37,10 @@
     clearTimeout(resting);
     resting = setTimeout(() => (quiet = true), 2400);
   }
+  // The status by itself: `at` is another at every picture, and would stir them each time.
+  const status = $derived(studio.at.status);
   $effect(() => {
-    if (cinema && studio.at.status === "playing") stir();
+    if (cinema && status === "playing") stir();
     else quiet = false;
     return () => clearTimeout(resting);
   });

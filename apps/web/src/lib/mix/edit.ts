@@ -17,6 +17,7 @@ import {
   LEAST_CLIP_MS,
   NO_MIX,
   freshId,
+  hasStart,
   keptClip,
   splitClip,
   withClip,
@@ -94,7 +95,8 @@ export function newClip(lane: Lane, kind: string, leftMs: number, fileMs = 0): N
 function mostMs(mix: SceneMix, clip: Clip): number {
   if (clip.kind === FILE_KIND)
     return Math.max(LEAST_CLIP_MS, (mix.file?.ms ?? Infinity) - clip.skip);
-  if (isSoundKind(clip.kind) && !soundFacts(clip.kind).bed) return soundFacts(clip.kind).ms;
+  if (isSoundKind(clip.kind) && !soundFacts(clip.kind).bed)
+    return Math.max(LEAST_CLIP_MS, soundFacts(clip.kind).ms - clip.skip);
   return Infinity;
 }
 
@@ -122,16 +124,22 @@ function found(mixes: Mixes, { frameId, id }: ClipRef): { mix: SceneMix; clip: C
   return clip ? { mix, clip } : null;
 }
 
+/** As near the film's end as a clip may begin: it can still be seen there, and picked. */
+const NEAR_END_MS = 100;
+const endOf = (scenes: readonly EditScene[]): number =>
+  Math.max(0, ...scenes.map((scene) => scene.startMs + scene.lengthMs));
+
 /** The clip begun at `ms` of the film instead. */
 export function movedTo(
   scenes: readonly EditScene[],
   mixes: Mixes,
   ref: ClipRef,
-  ms: number,
+  askedMs: number,
 ): Edit | null {
   const had = found(mixes, ref);
   const own = scenes.find((scene) => scene.frameId === ref.frameId);
-  const to = sceneAt(scenes, Math.max(0, ms));
+  const ms = Math.min(Math.max(0, askedMs), Math.max(0, endOf(scenes) - NEAR_END_MS));
+  const to = sceneAt(scenes, ms);
   if (!had || !own || !to) return null;
   const { mix, clip } = had;
   if (to.frameId === ref.frameId || clip.kind === FILE_KIND) {
@@ -154,7 +162,8 @@ export function movedTo(
 
 /**
  * The clip made to begin or to end at `ms` of the film, its other end where it was. Of a
- * sound file, what is taken off its start is not heard: the rest stays where it is.
+ * sound file, or a sound made once, what is taken off its start is not heard: the rest stays
+ * where it is. Music goes round, and begins where it did.
  */
 export function endedTo(
   scenes: readonly EditScene[],
@@ -174,9 +183,10 @@ export function endedTo(
     next = { ...clip, len };
   } else {
     const stops = clip.at + clip.len;
-    const least = clip.kind === FILE_KIND ? clip.at - clip.skip : stops - mostMs(mix, clip);
+    const once = clip.kind === FILE_KIND || (isSoundKind(clip.kind) && hasStart(clip));
+    const least = once ? clip.at - clip.skip : 0;
     const at = Math.min(stops - LEAST_CLIP_MS, Math.max(0, least, asked));
-    const skip = clip.kind === FILE_KIND ? clip.skip + at - clip.at : 0;
+    const skip = once ? clip.skip + at - clip.at : clip.skip;
     next = { ...clip, at, len: stops - at, skip };
   }
   if (next.at === clip.at && next.len === clip.len) return null;
@@ -201,15 +211,17 @@ export function removed(mixes: Mixes, ref: ClipRef): Edit | null {
   return had && { write: [[ref.frameId, withoutClip(had.mix, ref.id)]], clip: null };
 }
 
-/** The clip again, after itself. */
+/** The clip again, after itself; `null` where the film is over by then. */
 export function repeated(scenes: readonly EditScene[], mixes: Mixes, ref: ClipRef): Edit | null {
   const had = found(mixes, ref);
   const own = scenes.find((scene) => scene.frameId === ref.frameId);
   if (!had || !own) return null;
   const { mix, clip } = had;
+  const at = clip.at + clip.len;
+  if (own.startMs + at > endOf(scenes) - LEAST_CLIP_MS) return null;
   const id = freshId(mix);
   return {
-    write: [[ref.frameId, withClip(mix, { ...clip, id, at: clip.at + clip.len })]],
+    write: [[ref.frameId, withClip(mix, { ...clip, id, at })]],
     clip: { frameId: ref.frameId, id },
   };
 }

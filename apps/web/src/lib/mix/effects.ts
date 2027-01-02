@@ -102,9 +102,9 @@ export function lookAt(clips: readonly LaidClip[], ms: number): Look {
       look.dx += left * Math.sin(seconds * 71) * Math.cos(seconds * 23);
       look.dy += left * Math.cos(seconds * 83) * Math.sin(seconds * 31 + 1);
       shaken += left;
-    } else if (kind === "flash") look.white = Math.max(look.white, much * (1 - share) ** 2);
-    else if (kind === "fadeIn") look.black = Math.max(look.black, much * (1 - ease(share)));
-    else if (kind === "fadeOut") look.black = Math.max(look.black, much * ease(share));
+    } else if (kind === "flash") look.white += much * (1 - share) ** 2;
+    else if (kind === "fadeIn") look.black += much * (1 - ease(share));
+    else if (kind === "fadeOut") look.black += much * ease(share);
     else look[kind] += much;
   }
   // A picture that is shaken is brought a little nearer, or its edge would be seen.

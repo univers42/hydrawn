@@ -31,6 +31,8 @@ export interface MixScene {
 /** A clip at its time in the film. */
 export interface LaidClip extends Clip {
   frameId: string;
+  /** Its scene's place in the film. */
+  index: number;
   fromMs: number;
   toMs: number;
 }
@@ -93,10 +95,10 @@ export function captionLines(scenes: readonly MixScene[]): PlacedLine[] {
 /** Every clip of the film at its time, first to last; none that begins after its end. */
 export function laidClips(scenes: readonly MixScene[], lengthMs: number): LaidClip[] {
   return scenes
-    .flatMap(({ frameId, startMs, mix }) =>
+    .flatMap(({ frameId, startMs, mix }, index) =>
       mix.clips.map((clip) => {
         const fromMs = startMs + clip.at;
-        return { ...clip, frameId, fromMs, toMs: Math.min(lengthMs, fromMs + clip.len) };
+        return { ...clip, frameId, index, fromMs, toMs: Math.min(lengthMs, fromMs + clip.len) };
       }),
     )
     .filter((clip) => clip.toMs > clip.fromMs)

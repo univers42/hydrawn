@@ -63,6 +63,7 @@ export interface MixWords {
     noCut: string;
     noScene: string;
     full: string;
+    filmOver: string;
     noRoomForFile: string;
     unreadable: string;
     tooLong: string;
@@ -170,6 +171,7 @@ export const MIX_WORDS_EN: MixWords = {
     noCut: "Too near an end to cut.",
     noScene: "Make a scene first: everything here is laid on one.",
     full: "This scene has as much on it as it can hold.",
+    filmOver: "The film ends before it could come again.",
     noRoomForFile: "Every scene before this one has a sound file already.",
     unreadable: "This browser cannot read that sound.",
     tooLong: "That sound is longer than ten minutes.",
@@ -277,6 +279,7 @@ export const MIX_WORDS_FR: MixWords = {
     noCut: "Trop près d'un bord pour couper.",
     noScene: "Il faut d'abord une scène : tout se pose sur une scène.",
     full: "Cette scène porte déjà tout ce qu'elle peut.",
+    filmOver: "Le film se termine avant qu'il puisse revenir.",
     noRoomForFile: "Chaque scène avant celle-ci a déjà un fichier son.",
     unreadable: "Ce navigateur ne sait pas lire ce son.",
     tooLong: "Ce son dure plus de dix minutes.",

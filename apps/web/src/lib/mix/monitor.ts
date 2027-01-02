@@ -110,9 +110,16 @@ export class Monitor {
     const ms = Math.max(this.state.ms, heard ?? counted);
     if (heard !== null) this.since = { now: deps.now(), ms };
     const end = deps.lengthMs();
+    const last = Math.max(0, end - 1);
+    if (ms >= end && !deps.ready(last)) {
+      this.halt();
+      this.set("waiting", last);
+      this.begin();
+      return;
+    }
     if (ms >= end) {
       this.halt();
-      deps.show(Math.max(0, end - 1));
+      deps.show(last);
       this.set("ended", end);
       return;
     }

@@ -16,6 +16,7 @@
 
 import { MAX_MIX_LENGTH, MAX_SCENE_HOLD_MS } from "@drawnosaurus/contract";
 import { isWhole, keptPieces, type Piece } from "./pieces.ts";
+import { isSoundKind, soundFacts } from "./synth.ts";
 
 /** The tracks clips lie on, from the top. The scenes, their voices and the captions are not
  *  clips: those are the scenes' own. */
@@ -78,6 +79,8 @@ export const NO_MIX: SceneMix = {
   file: null,
 };
 
+/** The longest a clip may be: music is laid to the end of a film, which is many scenes. */
+const MAX_CLIP_MS = 3 * 60 * 60 * 1000;
 /** The shortest a clip may be made, and the most there may be on one scene. */
 export const LEAST_CLIP_MS = 60;
 export const MOST_CLIPS = 120;
@@ -95,7 +98,7 @@ const word = <Word extends string>(value: unknown, known: readonly Word[]): Word
 
 /** A clip inside its bounds, whatever was asked of it. */
 export function keptClip(clip: Clip): Clip {
-  const len = number(clip.len, LEAST_CLIP_MS, MAX_SCENE_HOLD_MS, 1000);
+  const len = number(clip.len, LEAST_CLIP_MS, MAX_CLIP_MS, 1000);
   return {
     ...clip,
     at: number(clip.at, 0, MAX_SCENE_HOLD_MS, 0),
@@ -103,7 +106,7 @@ export function keptClip(clip: Clip): Clip {
     amount: number(clip.amount, 0, MOST_AMOUNT, 100),
     fadeIn: number(clip.fadeIn, 0, len, 0),
     fadeOut: number(clip.fadeOut, 0, len, 0),
-    skip: number(clip.skip, 0, MAX_SCENE_HOLD_MS, 0),
+    skip: number(clip.skip, 0, MAX_CLIP_MS, 0),
   };
 }
 
@@ -136,7 +139,8 @@ function readClip(value: unknown, at: number): Clip[] {
 const readPiece = (value: unknown): Piece[] => {
   if (!Array.isArray(value)) return [];
   const [from, to, speed = 1] = value as number[];
-  return keptPieces([{ from: from!, to: to!, speed }], MAX_SCENE_HOLD_MS);
+  // How long the scene is, this does not know: `playedPieces` ends it there.
+  return keptPieces([{ from: from!, to: to!, speed }], Infinity);
 };
 
 function readCaptions(value: unknown): Captions | null {
@@ -223,6 +227,17 @@ export function writeMix(mix: SceneMix): string | null {
 export const fits = (text: string | null): boolean =>
   text === null || new TextEncoder().encode(text).length <= MAX_MIX_LENGTH;
 
+/** Whether every clip of `mix` would be read back: more than {@link MOST_CLIPS} are not. */
+export const hasRoom = (mix: SceneMix): boolean => mix.clips.length <= MOST_CLIPS;
+
+/**
+ * Whether a clip is a stretch of something that has a beginning, which a part of it goes on
+ * from: a file, a sound made once, music. A bed is made as long as its clip, and an effect is
+ * its clip.
+ */
+export const hasStart = ({ lane, kind }: Pick<Clip, "lane" | "kind">): boolean =>
+  lane !== "fx" && !(isSoundKind(kind) && soundFacts(kind).bed);
+
 /** A name no clip of `mix` has. */
 export function freshId(mix: SceneMix): string {
   const taken = new Set(mix.clips.map((clip) => clip.id));
@@ -249,8 +264,8 @@ export const withoutClip = (mix: SceneMix, id: string): SceneMix => ({
 });
 
 /**
- * `clip` cut in two, `atMs` after it began; `null` where a side would be too short. Of a
- * sound file the second goes on from where the first stops.
+ * `clip` cut in two, `atMs` after it began; `null` where a side would be too short. Of
+ * what has a beginning, the second goes on from where the first stops.
  */
 export function splitClip(mix: SceneMix, id: string, atMs: number): SceneMix | null {
   const clip = mix.clips.find((each) => each.id === id);
@@ -263,7 +278,7 @@ export function splitClip(mix: SceneMix, id: string, atMs: number): SceneMix | n
     at: clip.at + at,
     len: clip.len - at,
     fadeIn: 0,
-    skip: clip.kind === FILE_KIND ? clip.skip + at : 0,
+    skip: hasStart(clip) ? clip.skip + at : 0,
   };
   return withClip(withClip(mix, first), second);
 }
