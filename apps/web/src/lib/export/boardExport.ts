@@ -109,18 +109,13 @@ const MIXED_AT_ONCE = SOUND_RATE / 4;
 async function makeMixed(
   job: FilmJob,
   plan: FilmPlan,
-  laid: LaidFilm,
+  track: Soundtrack,
   piece: (channels: Float32Array[]) => Promise<void> | void,
-): Promise<number[]> {
-  const track = new Soundtrack(laid, job.mix!.sources);
-  // Before anything is made: a film that lacks a voice is asked about, not handed over.
-  const unheard = await track.unheard(job.cancelled);
-  if (unheard.length > 0 && !job.withoutUnheard) return unheard;
+): Promise<void> {
   const samples = Math.round((plan.shots.length * SOUND_RATE) / job.rate);
   for (let at = 0; at < samples && !job.cancelled(); at += MIXED_AT_ONCE) {
     await piece(await track.stretch(at, Math.min(MIXED_AT_ONCE, samples - at)));
   }
-  return unheard;
 }
 
 /** The film's sound as packets, or the scenes whose voice cannot be read. */
@@ -134,15 +129,19 @@ async function encodedSound(
   if (!sound) return { packets: [], unheard: [] };
   const line = new SoundLine(encoder.config);
   try {
-    const unheard =
-      laid && soundsOver(laid)
-        ? await makeMixed(job, plan, laid, (channels) => line.add(channels))
-        : await makeSound(
-            soundSpans(plan, job.rate, sound.voiced),
-            sound.clip,
-            (channels) => line.add(channels),
-            job.cancelled,
-          );
+    const track = laid && soundsOver(laid) ? new Soundtrack(laid, job.mix!.sources) : null;
+    const unheard = track
+      ? await track.unheard(job.cancelled)
+      : await makeSound(
+          soundSpans(plan, job.rate, sound.voiced),
+          sound.clip,
+          (channels) => line.add(channels),
+          job.cancelled,
+        );
+    // Before it is mixed: a film that lacks a voice is asked about, not handed over.
+    if (track && (unheard.length === 0 || job.withoutUnheard)) {
+      await makeMixed(job, plan, track, (channels) => line.add(channels));
+    }
     if (job.cancelled() || (unheard.length > 0 && !job.withoutUnheard)) {
       return { packets: [], unheard };
     }

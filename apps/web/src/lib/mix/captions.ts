@@ -154,11 +154,12 @@ function pairedPauses(
  * the scene at the pace it is read at, a breath left at each end.
  */
 export function wordsOf(sentence: string, lengthMs: number, voice: SaidVoice | null): Word[] {
-  // A dash or an ellipsis standing by itself is the end of the word before it.
-  const words = sentence
-    .replace(/\s+([–—…!?:;]+)/g, "\u00a0$1")
-    .split(/[ \t\r\n]+/)
-    .filter((word) => word !== "");
+  const words: string[] = [];
+  for (const word of sentence.split(/[ \t\r\n]+/)) {
+    // A dash or an ellipsis standing by itself is the end of the word before it.
+    if (/^[–—…!?:;]/.test(word) && words.length > 0) words.push(`${words.pop()}\u00a0${word}`);
+    else if (word !== "") words.push(word);
+  }
   if (words.length === 0) return [];
   const spans = voice ? speechOf(voice) : [];
   if (spans.length === 0) {

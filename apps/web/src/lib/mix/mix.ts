@@ -167,7 +167,7 @@ export function readMix(text: string | undefined | null): SceneMix {
   return {
     clips: clips
       .slice(0, MOST_CLIPS)
-      .flatMap(readClip)
+      .flatMap((clip, at) => readClip(clip, at))
       .filter((clip) => !seen.has(clip.id) && seen.add(clip.id)),
     pieces: pieces.flatMap(readPiece),
     captions: readCaptions(said["captions"]),
