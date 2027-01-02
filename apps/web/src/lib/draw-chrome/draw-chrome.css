@@ -236,13 +236,14 @@
   `var(--chrome-bottom, 0px)`, so with no timeline each is what it always was.
 */
 .draw-chrome.band-open {
-  --band-height: 140px;
+  /* `--mix-height` is its tracks' (`mix/lanes.ts`), and never so much that no board is left. */
+  --band-height: min(140px + var(--mix-height, 0px), 62vh);
   --band-foot: max(8px, env(safe-area-inset-bottom));
   --chrome-bottom: calc(var(--band-height) + var(--band-foot));
 }
 
 .draw-chrome.tablet.band-open {
-  --band-height: 176px;
+  --band-height: min(176px + var(--mix-height, 0px), 62vh);
 }
 
 /*

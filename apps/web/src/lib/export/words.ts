@@ -29,13 +29,15 @@ export interface FilmWords {
     width: number,
     height: number,
     length: string,
-    voice: "with" | "without" | null,
+    voice: "with" | "without" | "sound" | "silent" | null,
   ) => string;
   /** What the browser can make is still being asked. */
   asking: string;
   download: string;
   /** The button where the file will not have the voice the board has. */
   downloadSilent: string;
+  /** The same, where the film has sounds of its own besides a voice. */
+  downloadMute: string;
   /** The button for a GIF beside a way to a video. */
   downloadGif: string;
   /** The live recorder, where it is the way to a file with the voice in it. */
@@ -106,11 +108,18 @@ export const FILM_WORDS_EN: FilmWords = {
   formats: { mp4: "MP4", webm: "WebM", gif: "GIF" },
   facts: (width, height, length, voice) =>
     `${width} × ${height}, ${length}${
-      voice === "with" ? ", with your voice" : voice === "without" ? ", without your voice" : ""
+      {
+        with: ", with your voice",
+        without: ", without your voice",
+        silent: ", without its sound",
+        sound: ", with its sound",
+        none: "",
+      }[voice ?? "none"]
     }`,
   asking: "Asking this browser what it can make…",
   download: "Download the video",
   downloadSilent: "Download without your voice",
+  downloadMute: "Download without its sound",
   downloadGif: "Download a GIF instead",
   record: "Record it with your voice",
   recordPlain: "Record it as it plays",
@@ -142,7 +151,7 @@ export const FILM_WORDS_EN: FilmWords = {
   onTheWay: (scenes) =>
     `The voice of ${of(scenes)} has not reached this device yet. Wait for it, or the video will not have it.`,
   unheard: (scenes) =>
-    `The voice of ${of(scenes)} could not be read here, so nothing was made. Record it again, or open this drawing in the browser it was recorded in.`,
+    `The sound of ${of(scenes)} could not be read here, so nothing was made. Record it or bring it in again, or open this drawing in the browser it was made in.`,
   downloadWithout: "Download without it",
   refused: (format, what) =>
     what === "sound"
@@ -174,11 +183,18 @@ export const FILM_WORDS_FR: FilmWords = {
   formats: { mp4: "MP4", webm: "WebM", gif: "GIF" },
   facts: (width, height, length, voice) =>
     `${width} × ${height}, ${length}${
-      voice === "with" ? ", avec votre voix" : voice === "without" ? ", sans votre voix" : ""
+      {
+        with: ", avec votre voix",
+        without: ", sans votre voix",
+        silent: ", sans le son",
+        sound: ", avec le son",
+        none: "",
+      }[voice ?? "none"]
     }`,
   asking: "On demande à ce navigateur ce qu'il sait faire…",
   download: "Télécharger la vidéo",
   downloadSilent: "Télécharger sans votre voix",
+  downloadMute: "Télécharger sans le son",
   downloadGif: "Télécharger plutôt un GIF",
   record: "L'enregistrer avec votre voix",
   recordPlain: "L'enregistrer pendant qu'elle se joue",
@@ -210,8 +226,8 @@ export const FILM_WORDS_FR: FilmWords = {
   onTheWay: (scenes) =>
     `La voix ${de(scenes)} n'est pas encore arrivée sur cet appareil. Attendez-la, sinon la vidéo ne l'aura pas.`,
   unheard: (scenes) =>
-    `La voix ${de(scenes)} n'a pas pu être lue ici : rien n'a été fait. Réenregistrez-la, ou ouvrez ce dessin dans le navigateur où elle a été enregistrée.`,
-  downloadWithout: "Télécharger sans elle",
+    `Le son ${de(scenes)} n'a pas pu être lu ici : rien n'a été fait. Enregistrez-le ou ajoutez-le de nouveau, ou ouvrez ce dessin dans le navigateur où il a été fait.`,
+  downloadWithout: "Télécharger sans lui",
   refused: (format, what) =>
     what === "sound"
       ? `Ce navigateur n'a pas voulu mettre de son dans ce ${format}. Rien n'a été fait. Essayez l'autre type de fichier.`

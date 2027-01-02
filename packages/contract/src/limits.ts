@@ -31,8 +31,10 @@ export const SUPPORTED_OSIDRAW_VERSION = 1;
  *   `strokeOptions.variability`.
  * - 4: a frame's `scene.pen`, what the film is seen drawn with.
  * - 5: a frame's `film`, the name of its presentation.
+ * - 6: a frame's `scene.mix`, what is laid over it in the film, and its sound file:
+ *   `scene.track` and `track`.
  */
-export const FORMAT = 5;
+export const FORMAT = 6;
 export const MAX_FILM_NAME_LENGTH = 64;
 
 /**

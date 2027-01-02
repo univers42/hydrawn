@@ -895,6 +895,7 @@ and says so.
 | the size, the fit, the bars, the paper, the board taken over and given back | `engine/…/scene/film.rs`, `engine/film.rs` |
 | every picture of the film, on one clock; the loop that takes them           | `export/videoExport.ts`                    |
 | the sound: each voice at its scene's first picture, silence between         | `export/filmSound.ts`                      |
+| what the timeline's tracks add: cuts, effects, captions, sounds, music      | `mix/`, [`mix.md`](mix.md)                 |
 | the browser's encoders, tried before they are believed                      | `export/encoders.ts`                       |
 | what goes in and comes out of an encoder, as bytes                          | `export/codecs.ts`                         |
 | the order: sound, pictures, file                                            | `export/boardExport.ts`                    |
@@ -925,9 +926,10 @@ scene, and it is where the board is left.
 
 ### The sound
 
-A voice is one scene's and is cut with it, so no two are ever heard at once and there is
-nothing to mix: the film's sound is one scene's samples after another's, made a scene at a
-time. Every rate divides 48,000, so a picture is a whole number of samples and a voice
+A voice is one scene's and is cut with it, so no two are ever heard at once. On a board with
+nothing on the timeline's tracks there is then nothing to mix: the film's sound is one
+scene's samples after another's, made a scene at a time. With something on them it is mixed
+(`mix/soundtrack.ts`, [`mix.md`](mix.md)), with the voices where they would have been. Every rate divides 48,000, so a picture is a whole number of samples and a voice
 begins on the sample its scene's first picture does. Over twenty scenes, in both
 containers at all four rates, it was within 0.4 ms of it with nothing building up.
 

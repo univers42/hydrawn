@@ -94,15 +94,18 @@ interface CopyDocument<T> {
    * from a copy with no voices, which is every copy written before a scene could have one.
    */
   sounds?: Record<string, SoundRef>;
+  /** The same, for the sound file brought in on a scene: its `take` is `scene.track`. */
+  tracks?: Record<string, SoundRef>;
 }
 
 /** Where each element's big bytes are stored, by element id. */
 interface Refs {
   pictures: Map<string, string>;
   sounds: Map<string, SoundRef>;
+  tracks: Map<string, SoundRef>;
 }
 
-const noRefs = (): Refs => ({ pictures: new Map(), sounds: new Map() });
+const noRefs = (): Refs => ({ pictures: new Map(), sounds: new Map(), tracks: new Map() });
 
 interface Stored<T> {
   rev: number;
@@ -115,11 +118,21 @@ interface Stored<T> {
 interface Pictured {
   id: string;
   isDeleted: boolean;
-  scene?: { voice?: { id?: string } | null } | null;
+  scene?: { voice?: { id?: string } | null; track?: string } | null;
 }
 
 /** The take a scene's voice names, or undefined for a scene with none. */
 const takeOf = (element: object): string | undefined => (element as Pictured).scene?.voice?.id;
+
+/** The two sounds a scene may have: what each is on the element, and which one it names. */
+const HEARD = [
+  { kind: "sounds", field: "sound", named: takeOf },
+  {
+    kind: "tracks",
+    field: "track",
+    named: (element: object): string | undefined => (element as Pictured).scene?.track,
+  },
+] as const;
 
 export interface StoredCopyOptions {
   slug: string;
@@ -261,21 +274,23 @@ function refsFor(elements: readonly StampedElement[], ...sources: Refs[]): Refs 
       .map((source) => source.pictures.get(id))
       .find((found) => found !== undefined);
     if (pid !== undefined) refs.pictures.set(id, pid);
-    const take = takeOf(element);
-    if (take === undefined) continue;
-    const sound = sources
-      .map((source) => source.sounds.get(id))
-      .find((found) => found?.take === take);
-    if (sound !== undefined) refs.sounds.set(id, sound);
+    for (const { kind, named } of HEARD) {
+      const take = named(element);
+      if (take === undefined) continue;
+      const sound = sources
+        .map((source) => source[kind].get(id))
+        .find((found) => found?.take === take);
+      if (sound !== undefined) refs[kind].set(id, sound);
+    }
   }
   return refs;
 }
 
 /** The sounds a copy names, each read as untrusted: an entry that is not one is none. */
-function soundsOf(doc: CopyDocument<unknown>): Map<string, SoundRef> {
+function soundsOf(named: Record<string, SoundRef> | undefined): Map<string, SoundRef> {
   const sounds = new Map<string, SoundRef>();
-  if (!doc.sounds || typeof doc.sounds !== "object") return sounds;
-  for (const [id, ref] of Object.entries(doc.sounds)) {
+  if (!named || typeof named !== "object") return sounds;
+  for (const [id, ref] of Object.entries(named)) {
     if (ref && typeof ref.take === "string" && typeof ref.pid === "string") {
       sounds.set(id, { take: ref.take, pid: ref.pid });
     }
@@ -372,13 +387,14 @@ export class StoredCopy<T extends StampedElement> {
         const dataUrl = await this.picture(pid);
         if (dataUrl !== undefined) filled = { ...filled, dataUrl };
       }
-      const voice = found.refs.sounds.get(element.id);
-      // Only for the take the scene still names (`refsFor` writes no other, and a copy
-      // written by anything else is not trusted to have kept to that).
-      if (voice !== undefined && voice.take === takeOf(element)) {
-        this.placed.sounds.set(element.id, voice);
-        const sound = await this.picture(voice.pid);
-        if (sound !== undefined) filled = { ...filled, sound };
+      for (const { kind, field, named } of HEARD) {
+        const ref = found.refs[kind].get(element.id);
+        // Only for the take the scene still names (`refsFor` writes no other, and a copy
+        // written by anything else is not trusted to have kept to that).
+        if (ref === undefined || ref.take !== named(element)) continue;
+        this.placed[kind].set(element.id, ref);
+        const sound = await this.picture(ref.pid);
+        if (sound !== undefined) filled = { ...filled, [field]: sound };
       }
       elements.push(filled);
     }
@@ -408,11 +424,12 @@ export class StoredCopy<T extends StampedElement> {
           sent.pictures.set(id, pid);
           continue;
         }
-        const take = takeOf(element);
+        const heard = HEARD.find((each) => each.field === field)!;
+        const take = heard.named(element);
         // A sound on a scene that names no take is nobody's: stored, and never named.
         if (take === undefined) continue;
-        this.placed.sounds.set(id, { take, pid });
-        sent.sounds.set(id, { take, pid });
+        this.placed[heard.kind].set(id, { take, pid });
+        sent[heard.kind].set(id, { take, pid });
       }
       incoming.push(withoutBlobs(element));
     }
@@ -526,7 +543,11 @@ export class StoredCopy<T extends StampedElement> {
       const found = {
         rev,
         elements: doc.elements,
-        refs: { pictures: new Map(Object.entries(doc.pictures)), sounds: soundsOf(doc) },
+        refs: {
+          pictures: new Map(Object.entries(doc.pictures)),
+          sounds: soundsOf(doc.sounds),
+          tracks: soundsOf(doc.tracks),
+        },
         large: isLarge(item.bytes),
       };
       // A read slower than a save that followed it must not take the copy back.
@@ -570,6 +591,7 @@ export class StoredCopy<T extends StampedElement> {
       pictures: Object.fromEntries(refs.pictures),
       // Not written at all for a drawing with no voices: its copy is what it always was.
       ...(refs.sounds.size > 0 ? { sounds: Object.fromEntries(refs.sounds) } : {}),
+      ...(refs.tracks.size > 0 ? { tracks: Object.fromEntries(refs.tracks) } : {}),
     };
     if (!this.leaving) {
       const small = await compressBlocks(blocksOf(doc), rest);

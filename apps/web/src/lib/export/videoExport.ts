@@ -1,5 +1,6 @@
 import { easeInOutCubic, flight, type CameraLike, type Flight } from "../draw-chrome/camera.ts";
 import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
+import { drawnAt, sceneMs } from "../mix/pieces.ts";
 
 /**
  * Exporting a board as a video, frame by frame.
@@ -30,7 +31,7 @@ import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
 export type Shot =
   /** The camera on its way to scene `index`, `at` of the way (0 to 1, not eased yet). */
   | { kind: "fly"; index: number; at: number }
-  /** Scene `index`, `tMs` after it began. */
+  /** Scene `index`, at the moment of its drawing that is on `tMs` after it began. */
   | { kind: "scene"; index: number; tMs: number };
 
 /** How long the flight into scene `to` from the one before it takes, in milliseconds. */
@@ -60,7 +61,7 @@ export interface ScenePlace {
   flyMs: number;
   /** When it begins: once that glide is over. */
   startMs: number;
-  /** How long it is on screen: its drawing, then its hold. */
+  /** How long it is on screen: its drawing, then its hold, or what is played of them. */
   lengthMs: number;
 }
 
@@ -74,7 +75,7 @@ export function filmPlaces(scenes: readonly PlayerScene[], flightMs: FlightMs): 
   return scenes.map((scene, index) => {
     const flyMs = flownMs(scenes, index, flightMs);
     const startMs = at + flyMs;
-    const lengthMs = scene.drawMs + scene.holdMs;
+    const lengthMs = sceneMs(scene);
     at = startMs + lengthMs;
     return { frameId: scene.frameId, flyMs, startMs, lengthMs };
   });
@@ -126,12 +127,13 @@ export function planFilm(
     }
     const from = shots.length;
     while (shots.length < nearest(startMs + lengthMs, fps)) {
-      shots.push({ kind: "scene", index, tMs: ((shots.length - from) * 1000) / fps });
+      const tMs = drawnAt(scenes[index]!, ((shots.length - from) * 1000) / fps);
+      shots.push({ kind: "scene", index, tMs });
     }
     spans.push({ from, to: shots.length });
   });
   if (shots.length === 0 && scenes.length > 0) {
-    shots.push({ kind: "scene", index: 0, tMs: 0 });
+    shots.push({ kind: "scene", index: 0, tMs: drawnAt(scenes[0]!, 0) });
     spans[0] = { from: 0, to: 1 };
   }
   return { shots, spans };

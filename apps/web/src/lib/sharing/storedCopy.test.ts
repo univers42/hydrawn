@@ -15,8 +15,9 @@ interface Shape extends StampedElement {
   text?: string;
   dataUrl?: string;
   sound?: string;
+  track?: string;
   name?: string;
-  scene?: { voice?: { id: string; ms: number } };
+  scene?: { voice?: { id: string; ms: number }; track?: string };
 }
 
 const SLUG = "sharedsharedsharedshared12";
@@ -250,6 +251,26 @@ describe("StoredCopy", () => {
     expect(pictures.map((request) => request.method)).toEqual(["PUT"]);
     const read = await copyOf(net, raw).read();
     expect(read?.elements).toEqual([image("img", photo, 3), image("pasted", photo)]);
+  });
+
+  it("keeps the sound file brought in on a scene, beside its voice and without one", async () => {
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    const track = voice(2000);
+    const sound = voice(3000);
+    const both = {
+      ...scene("both", "t1", sound),
+      scene: { voice: { id: "t1", ms: 4200 }, track: "m1" },
+      track,
+    };
+    const alone = shape("alone", 1, { type: "frame", scene: { track: "m1" }, track });
+    await copy.save({ elements: [both, alone] });
+    // Renamed: neither sound crosses again, and neither is lost.
+    await copy.save({ elements: [{ ...both, version: 2, name: "Opening" }] });
+    expect(net.sent.filter((request) => request.path.includes("/pictures/"))).toHaveLength(2);
+    const read = await copyOf(net, raw).read();
+    expect(read?.elements).toEqual([{ ...both, version: 2, name: "Opening" }, alone]);
   });
 
   it("sends a scene's voice once, however often the scene is renamed, and reads it back", async () => {

@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { drawElementSchema, osidrawFileSchema } from "@drawnosaurus/contract";
 import { GUIDE as LINK_GUIDE } from "@hydrawn/ai-link";
+import { MUSIC_KINDS } from "../mix/beds.ts";
+import { EFFECT_KINDS } from "../mix/effects.ts";
+import { CAPTION_LOOKS, CAPTION_PLACES, readMix, writeMix } from "../mix/mix.ts";
+import { SOUND_KINDS } from "../mix/synth.ts";
 import { replyElements } from "./place.ts";
 import { GUIDE_PATH, TERMINAL_AGENTS, aiPrompt } from "./prompt.ts";
 import { SKETCH_TYPE, readAiReply, unfence } from "./reply.ts";
@@ -113,6 +117,26 @@ describe("what the guides say of a drawing that moves", () => {
       }
       // A document rewritten whole without a frame's sound is a narration lost.
       expect(guide).toMatch(/leave a frame's `sound` and its\s+`scene.voice` exactly as they were/);
+    });
+
+    it(`${name} names every effect, sound, music and look there is, and none there is not`, () => {
+      const said = guide.slice(guide.indexOf('`"mix"`'), guide.indexOf('- `"track"`'));
+      const kinds = [
+        ...EFFECT_KINDS,
+        ...SOUND_KINDS,
+        ...MUSIC_KINDS,
+        ...CAPTION_LOOKS.filter((look) => look !== "none"),
+      ];
+      for (const kind of kinds) expect(said, kind).toContain(`\`"${kind}"\``);
+      const words = [...said.matchAll(/`"([a-zA-Z]+)"`/g)].map((match) => match[1]!);
+      const others = ["mix", "fx", "sfx", "music", "cuts", "captions", "here", "note", "none"];
+      expect(
+        words.filter((word) => ![...kinds, ...others, ...CAPTION_PLACES].includes(word as never)),
+      ).toEqual([]);
+      // And its example is one that is kept as it is written.
+      const example = JSON.parse(/For example `"mix": (".*")`/.exec(said)![1]!) as string;
+      expect(writeMix(readMix(example))).toBe(example);
+      expect(readMix(example).clips).toHaveLength(2);
     });
 
     it(`${name} documents presentation membership as user data`, () => {

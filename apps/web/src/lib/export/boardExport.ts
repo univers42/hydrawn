@@ -11,15 +11,20 @@ import {
   type Container,
   type SoundEncoder,
 } from "./encoders.ts";
-import { makeSound, soundSpans, type FilmClip } from "./filmSound.ts";
+import { SOUND_RATE, makeSound, soundSpans, type FilmClip } from "./filmSound.ts";
+import { paintsOver, soundsOver, type LaidFilm } from "../mix/lay.ts";
+import { CAPTION_FACES, FilmPainter, offscreen } from "../mix/paint.ts";
+import { Soundtrack, type SoundSources } from "../mix/soundtrack.ts";
 import { GIF_RATE, GifHistogram, GifStream } from "./gif.ts";
 import { muxMp4, type Mp4Frame } from "./mp4.ts";
 import {
   filmFitOf,
   filmFlights,
+  filmPlaces,
   planFilm,
   renderFilm,
   type FilmPlan,
+  type ScenePlace,
   type Taken,
 } from "./videoExport.ts";
 import { muxWebm } from "./webm.ts";
@@ -67,6 +72,16 @@ export interface FilmJob {
    * of the scenes `voiced` names. Unset: the film has no sound, and is said to have none.
    */
   sound?: { voiced: (index: number) => boolean; clip: (index: number) => Promise<FilmClip | null> };
+  /**
+   * What is laid over the film (`mix/lay.ts`): its captions, its effects, its sounds. Laid
+   * here, once it is known where each scene is in a film of this size. Unset, or with
+   * nothing in it, the film is the board's pictures and its voices, by the same road as
+   * ever.
+   */
+  mix?: {
+    lay: (places: readonly ScenePlace[], lengthMs: number) => LaidFilm;
+    sources: SoundSources;
+  };
   /** Goes on without the voices that cannot be read, instead of stopping to say so. */
   withoutUnheard?: boolean;
   onProgress: (fraction: number) => void;
@@ -87,22 +102,46 @@ const whole = (bytes: Uint8Array): ArrayBuffer => bytes.buffer as ArrayBuffer;
 const rest = (waiting: boolean): Promise<void> =>
   waiting ? new Promise((resolve) => setTimeout(resolve, 16)) : breathe();
 
+/** How many samples of a mixed film are made at once: a quarter of a second. */
+const MIXED_AT_ONCE = SOUND_RATE / 4;
+
+/** The film's mixed sound handed over from its first sample to its last. */
+async function makeMixed(
+  job: FilmJob,
+  plan: FilmPlan,
+  track: Soundtrack,
+  piece: (channels: Float32Array[]) => Promise<void> | void,
+): Promise<void> {
+  const samples = Math.round((plan.shots.length * SOUND_RATE) / job.rate);
+  for (let at = 0; at < samples && !job.cancelled(); at += MIXED_AT_ONCE) {
+    await piece(await track.stretch(at, Math.min(MIXED_AT_ONCE, samples - at)));
+  }
+}
+
 /** The film's sound as packets, or the scenes whose voice cannot be read. */
 async function encodedSound(
   job: FilmJob,
   plan: FilmPlan,
+  laid: LaidFilm | null,
   encoder: SoundEncoder,
 ): Promise<{ packets: { data: Uint8Array; samples: number }[]; unheard: number[] }> {
   const { sound } = job;
   if (!sound) return { packets: [], unheard: [] };
   const line = new SoundLine(encoder.config);
   try {
-    const unheard = await makeSound(
-      soundSpans(plan, job.rate, sound.voiced),
-      sound.clip,
-      (channels) => line.add(channels),
-      job.cancelled,
-    );
+    const track = laid && soundsOver(laid) ? new Soundtrack(laid, job.mix!.sources) : null;
+    const unheard = track
+      ? await track.unheard(job.cancelled)
+      : await makeSound(
+          soundSpans(plan, job.rate, sound.voiced),
+          sound.clip,
+          (channels) => line.add(channels),
+          job.cancelled,
+        );
+    // Before it is mixed: a film that lacks a voice is asked about, not handed over.
+    if (track && (unheard.length === 0 || job.withoutUnheard)) {
+      await makeMixed(job, plan, track, (channels) => line.add(channels));
+    }
     if (job.cancelled() || (unheard.length > 0 && !job.withoutUnheard)) {
       return { packets: [], unheard };
     }
@@ -112,8 +151,14 @@ async function encodedSound(
   }
 }
 
+/** The faces the words are in, here before the first picture: a canvas waits for none. */
+export async function captionFaces(): Promise<void> {
+  await Promise.all(CAPTION_FACES.map((face) => document.fonts.load(face).catch(() => [])));
+}
+
 /** Makes the film. Throws what the browser's encoder throws part way. */
 export async function exportFilm(job: FilmJob): Promise<Filmed> {
+  if (job.mix) await captionFaces();
   job.engine.beginFilm(job.width, job.height);
   try {
     return job.format === "gif" ? await exportGif(job) : await exportVideo(job, job.format);
@@ -127,7 +172,15 @@ function filming(job: FilmJob, fps: number) {
   const { engine, scenes } = job;
   const fits = scenes.map((scene) => filmFitOf(engine, scene.frameId, job));
   const wayTo = filmFlights((index) => fits[index]!, job);
-  const plan = planFilm(scenes, fps, (_from, to) => wayTo(to).durationMs);
+  const flightMs = (_from: number, to: number): number => wayTo(to).durationMs;
+  const plan = planFilm(scenes, fps, flightMs);
+  // Where each scene's first picture is, and not where its first moment fell between two.
+  const places = filmPlaces(scenes, flightMs).map((place, index) => ({
+    ...place,
+    startMs: (plan.spans[index]!.from * 1000) / fps,
+  }));
+  const laid = job.mix?.lay(places, (plan.shots.length * 1000) / fps) ?? null;
+  const { canvas, finish } = finishing(job, laid);
   const render = (
     take: (picture: Taken) => Promise<void> | void,
     onProgress: (fraction: number) => void,
@@ -137,10 +190,12 @@ function filming(job: FilmJob, fps: number) {
       showScene: (index, tMs, showMs) => {
         engine.filmScene(scenes[index]!.frameId, tMs, showMs);
         engine.paintFilm();
+        finish(showMs);
       },
       showFlight: (index, at, camera, showMs) => {
         engine.filmFlight(scenes[index - 1]!.frameId, scenes[index]!.frameId, at, camera, showMs);
         engine.paintFilm();
+        finish(showMs);
       },
       ready: (index) => engine.sceneReady(scenes[index]!.frameId),
       take,
@@ -148,12 +203,26 @@ function filming(job: FilmJob, fps: number) {
       onProgress,
       cancelled: job.cancelled,
     });
-  return { plan, render };
+  return { plan, laid, canvas, render };
+}
+
+/**
+ * Where a finished picture is, and what finishes it: the board's own canvas and nothing,
+ * or one beside it with the effects and the words laid over the same picture.
+ */
+function finishing(
+  job: FilmJob,
+  laid: LaidFilm | null,
+): { canvas: HTMLCanvasElement; finish: (ms: number) => void } {
+  if (!laid || !paintsOver(laid)) return { canvas: job.canvas, finish: () => undefined };
+  const { canvas, context } = offscreen(job.width, job.height);
+  const painter = new FilmPainter(offscreen);
+  return { canvas, finish: (ms) => painter.paint(context, job.canvas, job, laid, ms) };
 }
 
 async function exportGif(job: FilmJob): Promise<Filmed> {
-  const { width, height, canvas } = job;
-  const { plan, render } = filming(job, GIF_RATE);
+  const { width, height } = job;
+  const { plan, canvas, render } = filming(job, GIF_RATE);
   // Read back at every picture, which the board's own canvas is not kept for.
   const mirror = Object.assign(document.createElement("canvas"), { width, height });
   const context = mirror.getContext("2d", { willReadFrequently: true });
@@ -185,16 +254,16 @@ async function exportGif(job: FilmJob): Promise<Filmed> {
 }
 
 async function exportVideo(job: FilmJob, container: Container): Promise<Filmed> {
-  const { width, height, rate, canvas } = job;
+  const { width, height, rate } = job;
   const pictures = await pictureEncoder(container, width, height, rate);
   if (!pictures) return { kind: "no-encoder", of: "pictures" };
   const sounds = job.sound ? await soundEncoder(container) : null;
   if (job.sound && !sounds) return { kind: "no-encoder", of: "sound" };
 
-  const { plan, render } = filming(job, rate);
+  const { plan, laid, canvas, render } = filming(job, rate);
   const count = plan.shots.length;
   const { packets, unheard } = sounds
-    ? await encodedSound(job, plan, sounds)
+    ? await encodedSound(job, plan, laid, sounds)
     : { packets: [], unheard: [] };
   if (job.cancelled()) return { kind: "cancelled" };
   if (unheard.length > 0 && !job.withoutUnheard) return { kind: "unheard", scenes: unheard };

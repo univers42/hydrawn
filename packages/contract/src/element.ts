@@ -457,6 +457,9 @@ const sceneVoiceSchema = z.object({
   to: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
 });
 
+/** The longest a scene's mix may be (`engine/…/scene/mix.rs` › `MAX_MIX_CHARS`). */
+export const MAX_MIX_LENGTH = 20_000;
+
 const sceneTimingSchema = z.object({
   hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
   transition: z.enum(SCENE_TRANSITIONS).optional(),
@@ -479,6 +482,16 @@ const sceneTimingSchema = z.object({
   // a frame nobody narrated carries none. Declared, or a narrated scene would come back
   // from the server silent and as long as its words.
   voice: sceneVoiceSchema.optional(),
+  // What is laid over the scene in the finished film — cuts, captions, effects, sounds —
+  // as text: opaque to the server and to the engine, read by `apps/web/src/lib/mix/mix.ts`,
+  // which takes nothing in it on trust. And the name of the one sound file brought in
+  // beside its voice, whose bytes are the frame's `track`.
+  mix: z
+    .string()
+    .max(MAX_MIX_LENGTH)
+    .regex(/^\{[\s\S]*\}$/, { message: "must be an object's text" })
+    .optional(),
+  track: z.string().min(1).max(MAX_VOICE_ID_LENGTH).optional(),
   // What the whole film is made with — pictures a second, and its paper — the same on
   // every frame, since a board has no record of its own to keep them in. Absent: 30, and
   // whatever paper each screen has.
@@ -684,6 +697,8 @@ export const drawElementSchema = z.object({
   // A frame's voice as a scene, the bytes (`blobs.ts`). The same story: undeclared, zod
   // would strip it, and every narration would be gone after a reload.
   sound: soundDataUrl.optional(),
+  // A frame's other sound: the file brought in beside its voice, music most often.
+  track: soundDataUrl.optional(),
   // The page an embed shows — a video, a document. The same story as `dataUrl`: absent
   // from this schema, it was stripped, and every embed came back from the server as an
   // empty box, for whoever opened the board next. Bounded and nothing more: the engine

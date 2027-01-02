@@ -60,6 +60,7 @@ ledger.
 | `docs/reference/ai-connect.md`          | "Connect your AI": the sealed link, the bridge the site serves, the tools, and what a board's text may never become   |
 | `docs/reference/videos.md`              | presentation membership, ordering, playback and export on a shared board                                              |
 | `docs/reference/flip.md`                | a scene turned over to what is said: whose view that is, where the back is put, what fits on it, its limits           |
+| `docs/reference/mix.md`                 | the timeline's tracks: effects, sounds, music, cuts, captions; played time against the drawing's moment               |
 | `docs/reference/<area>.md`              | one page per area — camera, selection, text, resize, zorder, binding, mermaid, groups, images, palette…               |
 | `BUNNY.md`                              | the six laws in full, night mode, the task loop, the report templates                                                 |
 

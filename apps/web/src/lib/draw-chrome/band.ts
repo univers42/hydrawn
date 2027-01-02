@@ -16,6 +16,7 @@ import type { ScenePlace } from "../export/videoExport.ts";
 import { ENV_STEP_MS, bars, decodeEnv } from "../sound/envelope.ts";
 import { voiceFor } from "../sound/voiceHost.ts";
 import type { Moment } from "../video/scrub.ts";
+import { placedPieces } from "../mix/pieces.ts";
 import { SCENE_HOLD_RANGE } from "./inspector.ts";
 import type { PlayerScene } from "./scenePlayer.ts";
 
@@ -45,6 +46,8 @@ export interface BandBlock {
   flyMs: number;
   /** Whether the camera glides from it to the next. */
   glides: boolean;
+  /** Where it is cut, in milliseconds from its start (`mix/pieces.ts`). */
+  cuts: number[];
   voice: BandVoice | null;
 }
 
@@ -64,7 +67,13 @@ export function bandBlocks(
         ...place,
         number: index + 1,
         name: names.get(scene.frameId) ?? "",
-        drawMs: scene.drawMs,
+        // Cut, its drawing is no longer one stretch at its start.
+        drawMs: scene.pieces ? 0 : scene.drawMs,
+        cuts: scene.pieces
+          ? placedPieces(scene)
+              .slice(1)
+              .map((piece) => piece.atMs)
+          : [],
         // A stored "fade" is played as a cut, so it is shown as one.
         glides: scene.transition === "fly",
         voice: voice && {

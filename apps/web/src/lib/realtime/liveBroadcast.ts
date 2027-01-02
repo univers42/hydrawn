@@ -75,13 +75,17 @@ function planLacking(ours: object, theirs: object): string | undefined {
 
 /** Whether a live element is one that carries big bytes, and whether they are here. */
 function bigBytes(element: object): { expected: boolean; here: boolean } {
-  const { type, isDeleted, dataUrl, sound, scene } = bearer(element);
+  const { type, isDeleted, dataUrl, sound, track, scene } = bearer(element);
   if (isDeleted) return { expected: false, here: false };
   const image = type === "image";
   const narrated = scene?.voice?.id !== undefined;
+  const scored = scene?.track !== undefined;
   return {
-    expected: image || narrated,
-    here: (!image || dataUrl !== undefined) && (!narrated || sound !== undefined),
+    expected: image || narrated || scored,
+    here:
+      (!image || dataUrl !== undefined) &&
+      (!narrated || sound !== undefined) &&
+      (!scored || track !== undefined),
   };
 }
 

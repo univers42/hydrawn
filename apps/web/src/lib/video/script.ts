@@ -10,6 +10,7 @@
  *
  * Pure: a text in, sentences out, with the segmenter handed in so a test names its own.
  */
+import { sceneMs, type CutScene } from "../mix/pieces.ts";
 
 /** One sentence of a script, as `engine.addScenes` takes it. */
 export interface Sentence {
@@ -236,10 +237,10 @@ export interface ScriptRow {
 export function scriptRows(
   stops: ReadonlyArray<{ frameId: string | null; name: string }>,
   elements: ReadonlyArray<{ id: string; text?: string; scene?: { note?: string } | null }>,
-  plan: ReadonlyArray<{ frameId: string; drawMs: number; holdMs: number }>,
+  plan: ReadonlyArray<{ frameId: string } & CutScene>,
 ): ScriptRow[] {
   const byId = new Map(elements.map((element) => [element.id, element]));
-  const lengths = new Map(plan.map((scene) => [scene.frameId, scene.drawMs + scene.holdMs]));
+  const lengths = new Map(plan.map((scene) => [scene.frameId, sceneMs(scene)]));
   return stops.flatMap((stop) =>
     stop.frameId === null
       ? []

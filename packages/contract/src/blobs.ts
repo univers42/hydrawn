@@ -4,6 +4,7 @@
  *
  * - `dataUrl`: an image's picture.
  * - `sound`: a frame's voice as a scene — the bytes of the take its `scene.voice` names.
+ * - `track`: the sound file brought in beside it, which its `scene.track` names.
  *
  * They ride on the element, so a file, an undo, a copy and a paste carry them with no
  * plumbing of their own. What they must **not** do is ride every edit of the element:
@@ -18,7 +19,8 @@
  *   `apps/web/src/lib/sharing/storedCopy.ts`);
  * - **kept**: a copy that arrives without the bytes keeps the ones here — {@link blobKept},
  *   the one rule for it, which the engine has too (`engine/…/engine/clipboard.rs` ›
- *   `inherit_picture`, `engine/voice.rs` › `inherit_sound`);
+ *   `inherit_picture`, `engine/voice.rs` › `inherit_sound`, `engine/mix.rs` ›
+ *   `inherit_track`);
  * - **never in a frame they do not fit**: the live link carries at most 65,536 bytes a
  *   frame, so bytes over that go by the stored copy and the room is told to read it
  *   (`apps/web/src/lib/realtime/liveBroadcast.ts`).
@@ -26,7 +28,7 @@
  * A new field of this kind is added here, to the element schema, and to the engine's two
  * rules — and nowhere else.
  */
-export const BLOB_FIELDS = ["dataUrl", "sound"] as const;
+export const BLOB_FIELDS = ["dataUrl", "sound", "track"] as const;
 
 export type BlobField = (typeof BLOB_FIELDS)[number];
 
@@ -39,7 +41,11 @@ export interface BlobBearer {
   isDeleted?: boolean | undefined;
   dataUrl?: string | undefined;
   sound?: string | undefined;
-  scene?: { voice?: { id?: string | undefined } | null | undefined } | null | undefined;
+  track?: string | undefined;
+  scene?:
+    | { voice?: { id?: string | undefined } | null | undefined; track?: string | undefined }
+    | null
+    | undefined;
 }
 
 /** Each big-bytes field `element` carries, with its bytes. */
@@ -85,6 +91,7 @@ export function blobKept(
   const bytes = known[field];
   if (bytes === undefined) return undefined;
   if (field === "dataUrl") return copy.type === "image" ? bytes : undefined;
-  const take = copy.scene?.voice?.id;
-  return take !== undefined && take === known.scene?.voice?.id ? bytes : undefined;
+  const named = (of: BlobBearer): string | undefined =>
+    field === "track" ? of.scene?.track : of.scene?.voice?.id;
+  return named(copy) !== undefined && named(copy) === named(known) ? bytes : undefined;
 }

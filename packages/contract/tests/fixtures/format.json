@@ -1,5 +1,5 @@
 {
-  "format": 5,
+  "format": 6,
   "fields": [
     "acts",
     "acts.at",
@@ -182,6 +182,7 @@
     "scene.enter=wipe",
     "scene.hold",
     "scene.instant",
+    "scene.mix",
     "scene.note",
     "scene.paper",
     "scene.pen",
@@ -195,6 +196,7 @@
     "scene.rate=60",
     "scene.step",
     "scene.target",
+    "scene.track",
     "scene.transition",
     "scene.transition=cut",
     "scene.transition=fade",
@@ -252,6 +254,7 @@
     "textAlign=center",
     "textAlign=left",
     "textAlign=right",
+    "track",
     "type",
     "type=arrow",
     "type=diamond",

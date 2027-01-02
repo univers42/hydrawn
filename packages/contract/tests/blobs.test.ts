@@ -24,7 +24,7 @@ describe("the big-bytes fields", () => {
     for (const field of BLOB_FIELDS) {
       expect(Object.keys(drawElementSchema.shape), field).toContain(field);
     }
-    expect([...BLOB_FIELDS]).toEqual(["dataUrl", "sound"]);
+    expect([...BLOB_FIELDS]).toEqual(["dataUrl", "sound", "track"]);
   });
 
   it("lists what an element carries, and takes them all off", () => {
@@ -72,5 +72,17 @@ describe("blobKept: what a copy that arrives without its big bytes keeps", () =>
     expect(blobKept("sound", scene(null), known)).toBeUndefined();
     expect(blobKept("sound", scene("t1", { isDeleted: true }), known)).toBeUndefined();
     expect(blobKept("sound", scene("t1"), scene("t1"))).toBeUndefined();
+  });
+
+  it("a scene keeps its sound file while it names the same one, whatever its voice is", () => {
+    const named = (track: string | undefined, voice: string, more = {}) => ({
+      ...scene(voice),
+      scene: { voice: { id: voice }, ...(track === undefined ? {} : { track }) },
+      ...more,
+    });
+    const known = named("m1", "t1", { track: SOUND });
+    expect(blobKept("track", named("m1", "t2"), known)).toBe(SOUND);
+    expect(blobKept("track", named("m2", "t1"), known)).toBeUndefined();
+    expect(blobKept("track", named(undefined, "t1"), known)).toBeUndefined();
   });
 });

@@ -534,7 +534,7 @@ async function addMermaid(board: AiBoard, args: Json): Promise<ToolResult> {
 const IN_SCENES: ReadonlySet<string> = new Set([...DRAWN, "frame"]);
 /** A picture's bytes, a voice's, a page to load and what the engine read off a picture:
  *  none of them a model's to write. */
-const NOT_ITS_OWN = ["dataUrl", "sound", "embedUrl", "drawPlan"] as const;
+const NOT_ITS_OWN = ["dataUrl", "sound", "track", "embedUrl", "drawPlan"] as const;
 
 /**
  * The first field of `given` that is not in what the contract kept of it. The contract
